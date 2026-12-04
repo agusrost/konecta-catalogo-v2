@@ -1,0 +1,302 @@
+import { Hono } from 'hono';
+import type { Context } from 'hono';
+import { secureHeaders } from 'hono/secure-headers';
+import { verifyPassword } from './lib/crypto';
+import {
+  clearFailures, createSession, destroySession, isLockedOut, readSession, recordFailure, sameOrigin,
+} from './lib/session';
+import { runSync } from './lib/sync';
+import type { Bindings, Env, Role } from './lib/types';
+import { AjustesPage, Dashboard, IngresosPage, LoginPage } from './views/config';
+import { expireTemporary, registro, usersAdmin } from './routes/users';
+import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './routes/content';
+import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
+import { descargas } from './routes/descargas';
+import { catalogoPdf } from './routes/catalogo-pdf';
+import { familias, indexTree, searchProducts } from './lib/catalog';
+import { HomeView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
+
+const app = new Hono<Env>();
+
+app.use('*', secureHeaders({
+  // no-referrer haría que el navegador mande Origin: null en los formularios
+  referrerPolicy: 'strict-origin-when-cross-origin',
+  contentSecurityPolicy: {
+    defaultSrc: ["'self'"],
+    imgSrc: ["'self'", 'data:', 'blob:', 'https://maspedidos.s3.us-west-2.amazonaws.com'],
+    styleSrc: ["'self'", "'unsafe-inline'"],
+    frameAncestors: ["'none'"],
+  },
+}));
+
+// ---------- Rol del visitante: se decide SIEMPRE en el servidor, nunca por parámetros del navegador ----------
+app.use('*', async (c, next) => {
+  c.set('role', 'guest');
+  c.set('userId', null);
+  const s = await readSession(c, 'user');
+  if (s?.user_id) {
+    await expireTemporary(c.env.DB, s.user_id);
+    const u = await c.env.DB.prepare(
+      'SELECT profile_type FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1'
+    ).bind(s.user_id).first<{ profile_type: string }>();
+    if (u) {
+      c.set('role', u.profile_type === 'distributor' ? 'distributor' : 'client');
+      c.set('userId', s.user_id);
+    }
+  }
+  await next();
+});
+
+// La ruta vieja del panel no existe en la versión nueva
+app.all('/adminkon2025/*', (c) => c.notFound());
+app.all('/adminkon2025', (c) => c.notFound());
+
+// ---------- Panel /config ----------
+const ADMIN_LOCK_MSG = 'Demasiados intentos fallidos. Probá de nuevo en 15 minutos.';
+
+app.get('/config/login', (c) => c.redirect('/config'));
+
+app.post('/config/login', async (c) => {
+  if (!sameOrigin(c)) return c.text('Origen no permitido', 403);
+  if (await isLockedOut(c, 'admin')) return c.html(<LoginPage error={ADMIN_LOCK_MSG} />, 429);
+  const body = await c.req.parseBody();
+  const username = String(body.username ?? '').trim();
+  const password = String(body.password ?? '');
+  // Se verifica la contraseña aunque el usuario no coincida, para no revelar cuál de los dos falló
+  const passOk = c.env.ADMIN_PASSWORD_HASH ? await verifyPassword(password, c.env.ADMIN_PASSWORD_HASH) : false;
+  const userOk = username.toLowerCase() === c.env.ADMIN_USER.toLowerCase();
+  if (!passOk || !userOk) {
+    await recordFailure(c, 'admin');
+    return c.html(<LoginPage error="Usuario o contraseña incorrectos." username={username} />, 401);
+  }
+  await clearFailures(c, 'admin');
+  await createSession(c, 'admin', null);
+  return c.redirect('/config');
+});
+
+app.post('/config/logout', async (c) => {
+  await destroySession(c, 'admin');
+  return c.redirect('/config');
+});
+
+// Todo lo que cuelga de /config exige sesión de administrador
+const requireAdmin = async (c: any, next: () => Promise<void>) => {
+  const s = await readSession(c, 'admin');
+  if (!s) {
+    if (c.req.method === 'GET') return c.html(<LoginPage />, 401);
+    return c.text('No autorizado', 401);
+  }
+  if (c.req.method !== 'GET' && !sameOrigin(c)) return c.text('Origen no permitido', 403);
+  c.header('Cache-Control', 'no-store');
+  await next();
+};
+app.use('/config', requireAdmin);
+app.use('/config/*', requireAdmin);
+app.use('/api/admin/*', requireAdmin);
+
+const getSettings = async (db: D1Database) => {
+  const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
+  return Object.fromEntries(results.map((r) => [r.key, r.value]));
+};
+
+app.get('/config', async (c) => {
+  const db = c.env.DB;
+  const settings = await getSettings(db);
+  const dias = Number(settings.new_arrivals_days ?? 30);
+  const since = new Date(Date.now() - dias * 86400_000).toISOString();
+  const [counts, nuevos, usuarios, lastSync, runs] = await Promise.all([
+    db.prepare('SELECT SUM(active = 1) AS activos, SUM(active = 0) AS bajas FROM products').first<{ activos: number; bajas: number }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1 AND is_baseline = 0 AND first_seen_at > ?').bind(since).first<{ n: number }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>(),
+    db.prepare("SELECT * FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<any>(),
+    db.prepare('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 10').all<any>(),
+  ]);
+  const msg = c.req.query('ok');
+  return c.html(<Dashboard
+    msg={msg ? decodeURIComponent(msg) : undefined}
+    runs={runs.results}
+    stats={{ activos: counts?.activos ?? 0, bajas: counts?.bajas ?? 0, usuarios: usuarios?.n ?? 0, nuevosPeriodo: nuevos?.n ?? 0, dias, lastSync }}
+  />);
+});
+
+app.post('/config/sync', async (c) => {
+  const volver = (await c.req.parseBody()).volver === 'ajustes' ? '/config/ajustes' : '/config';
+  const r = await runSync(c.env, 'manual');
+  const msg = r.ok
+    ? r.firstLoad
+      ? `Primera carga completa: ${r.total} productos. Quedan como existentes; los nuevos se detectan desde la próxima sincronización.`
+      : `Sincronizado: ${r.total} productos · ${r.nuevos} nuevos · ${r.reposiciones} reposiciones · ${r.actualizaciones} cambios · ${r.bajas} bajas.`
+    : `Error al sincronizar: ${r.error}`;
+  return c.redirect(`${volver}?ok=${encodeURIComponent(msg)}`);
+});
+
+app.get('/config/ingresos', async (c) => {
+  const kinds = ['nuevo', 'reposicion', 'actualizacion', 'baja'];
+  const kind = kinds.includes(c.req.query('tipo') ?? '') ? c.req.query('tipo')! : 'nuevo';
+  const { results } = await c.env.DB.prepare(`
+    SELECT e.sku, e.kind, e.detail, e.created_at, p.description
+    FROM product_events e LEFT JOIN products p ON p.sku = e.sku
+    WHERE e.kind = ? ORDER BY e.id DESC LIMIT 200`).bind(kind).all<any>();
+  return c.html(<IngresosPage events={results} kind={kind} />);
+});
+
+app.get('/config/ajustes', async (c) => {
+  const ok = c.req.query('ok');
+  const lastSync = await c.env.DB.prepare("SELECT * FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<any>();
+  return c.html(<AjustesPage settings={await getSettings(c.env.DB)} lastSync={lastSync}
+    msg={ok ? (ok === '1' ? 'Ajustes guardados.' : decodeURIComponent(ok)) : undefined} />);
+});
+
+app.post('/config/ajustes', async (c) => {
+  const b = await c.req.parseBody();
+  const list = (v: unknown) => (['1', '2'].includes(String(v)) ? String(v) : '1');
+  const days = Math.min(365, Math.max(1, Number(b.new_arrivals_days) || 30));
+  const every = ['1', '2', '3', '6', '12', '24'].includes(String(b.sync_every_hours)) ? String(b.sync_every_hours) : '3';
+  await c.env.DB.batch([
+    c.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'price_list_client'").bind(list(b.price_list_client)),
+    c.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'price_list_distributor'").bind(list(b.price_list_distributor)),
+    c.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'new_arrivals_days'").bind(String(days)),
+    c.env.DB.prepare("INSERT INTO settings (key, value) VALUES ('sync_every_hours', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(every),
+  ]);
+  return c.redirect('/config/ajustes?ok=1');
+});
+
+app.route('/config/usuarios', usersAdmin);
+app.route('/registro', registro);
+
+app.route('/config/novedades', novedadesAdmin);
+app.route('/config/barra', barraAdmin);
+app.route('/config/avisos', avisosAdmin);
+app.route('/avisos', avisosPublic);
+app.route('/descargas', descargas);
+app.route('/catalogo/pdf', catalogoPdf);
+app.get('/media/avisos/:batch/:file', (c) => serveNoticeImage(c, c.req.param('batch'), c.req.param('file')));
+app.route('/media', media);
+
+// ---------- Login de clientes y distribuidores ----------
+type LoginResult = { ok: true; role: Role } | { ok: false; status: 401 | 403 | 429; error: string };
+
+async function loginUser(c: Context<Env>, username: string, password: string): Promise<LoginResult> {
+  if (await isLockedOut(c, 'user')) return { ok: false, status: 429, error: 'Demasiados intentos. Probá en 15 minutos.' };
+  const u = await c.env.DB.prepare(
+    'SELECT id, password_hash, is_active, is_approved, profile_type FROM users WHERE username = ?1 OR email = ?1'
+  ).bind(username.trim()).first<{ id: number; password_hash: string; is_active: number; is_approved: number; profile_type: string }>();
+  if (u) {
+    await expireTemporary(c.env.DB, u.id);
+    const fresh = await c.env.DB.prepare('SELECT is_approved FROM users WHERE id = ?').bind(u.id).first<{ is_approved: number }>();
+    u.is_approved = fresh?.is_approved ?? 0;
+  }
+  // Hash de relleno para que el tiempo de respuesta no revele si el usuario existe
+  const ok = await verifyPassword(password, u?.password_hash ?? 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+  if (!u || !ok || !u.is_active) {
+    await recordFailure(c, 'user');
+    return { ok: false, status: 401, error: 'Los datos ingresados son incorrectos' };
+  }
+  if (!u.is_approved) return { ok: false, status: 403, error: 'Tu cuenta está pendiente de aprobación' };
+  await clearFailures(c, 'user');
+  await createSession(c, 'user', u.id);
+  return { ok: true, role: u.profile_type === 'distributor' ? 'distributor' : 'client' };
+}
+
+app.post('/api/auth/login', async (c) => {
+  if (!sameOrigin(c)) return c.json({ error: 'Origen no permitido' }, 403);
+  const body: { username?: string; password?: string } = await c.req.json().catch(() => ({}));
+  const r = await loginUser(c, String(body.username ?? ''), String(body.password ?? ''));
+  return r.ok ? c.json({ ok: true, role: r.role }) : c.json({ error: r.error }, r.status);
+});
+
+app.post('/api/auth/logout', async (c) => {
+  await destroySession(c, 'user');
+  return c.json({ ok: true });
+});
+
+const noticesFor = async (db: D1Database) => (await homeContent(db)).avisos;
+
+app.get('/ingresar', async (c) => {
+  if (c.get('role') !== 'guest') return c.redirect('/');
+  return c.html(<SitePage title="Ingresar · Konecta" role="guest" notices={await noticesFor(c.env.DB)}><LoginView /></SitePage>);
+});
+
+app.post('/ingresar', async (c) => {
+  if (!sameOrigin(c)) return c.text('Origen no permitido', 403);
+  const b = await c.req.parseBody();
+  const username = String(b.username ?? '');
+  const r = await loginUser(c, username, String(b.password ?? ''));
+  if (r.ok) return c.redirect('/');
+  return c.html(<SitePage title="Ingresar · Konecta" role="guest" notices={await noticesFor(c.env.DB)}>
+    <LoginView error={r.error} username={username} /></SitePage>, r.status);
+});
+
+app.post('/salir', async (c) => {
+  await destroySession(c, 'user');
+  return c.redirect('/');
+});
+
+// ---------- Catálogo ----------
+app.get('/api/products', async (c) => {
+  const r = await searchProducts(c.env.DB, c.get('role'), {
+    q: c.req.query('q'), familia: c.req.query('familia'), onlyNew: c.req.query('nuevos') === '1',
+    page: Number(c.req.query('page')) || 1, limit: Number(c.req.query('limit')) || 24,
+  });
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ role: c.get('role'), ...r });
+});
+
+app.get('/', async (c) => {
+  const role = c.get('role');
+  const [content, nuevos, fams] = await Promise.all([
+    homeContent(c.env.DB),
+    searchProducts(c.env.DB, role, { onlyNew: true, limit: 8 }),
+    familias(c.env.DB),
+  ]);
+  const total = (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1').first<{ n: number }>())?.n ?? 0;
+  c.header('Cache-Control', 'private, no-cache');
+  return c.html(
+    <SitePage title="Konecta Repuestos · Catálogo de repuestos para motosierras, desmalezadoras y más"
+      description="Catálogo de repuestos para motosierras, desmalezadoras, grupos electrógenos, compresores, hidrolavadoras y motobombas."
+      role={role} notices={content.avisos} scripts={['/js/home.js']}>
+      <HomeView role={role} flyers={content.flyers} nuevos={nuevos.items} familias={fams} total={total} />
+    </SitePage>
+  );
+});
+
+app.get('/indice', async (c) => {
+  const [tree, avisos] = await Promise.all([indexTree(c.env.DB), noticesFor(c.env.DB)]);
+  c.header('Cache-Control', 'private, no-cache');
+  return c.html(<SitePage title="Índice de repuestos · Konecta" role={c.get('role')} notices={avisos} scripts={['/js/home.js']}><IndexPage tree={tree} /></SitePage>);
+});
+
+app.get('/buscar', async (c) => {
+  const role = c.get('role');
+  const q = (c.req.query('q') ?? '').trim().slice(0, 80);
+  const familia = c.req.query('familia') || undefined;
+  const grupo = c.req.query('grupo') || undefined;
+  const marca = c.req.query('marca') || undefined;
+  const nuevos = c.req.query('nuevos') === '1';
+  const codigos = parseCodes(c.req.query('codigos'));
+  const page = Math.max(1, Number(c.req.query('page')) || 1);
+  const [r, avisos, tree] = await Promise.all([
+    searchProducts(c.env.DB, role, { q, familia, grupo, marca, onlyNew: nuevos, codigos, page, limit: 24 }),
+    noticesFor(c.env.DB),
+    indexTree(c.env.DB),
+  ]);
+  c.header('Cache-Control', 'private, no-cache');
+  return c.html(
+    <SitePage title={`${q || 'Catálogo'} · Konecta Repuestos`} role={role} notices={avisos} scripts={['/js/home.js']}>
+      <SearchView role={role} q={q} familia={familia} grupo={grupo} marca={marca} tree={tree} nuevos={nuevos} codigos={codigos} {...r} />
+    </SitePage>
+  );
+});
+
+export default {
+  fetch: app.fetch,
+  async scheduled(_event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
+    // Se despierta cada hora y sincroniza solo si pasó el tiempo elegido en Ajustes desde la última vez
+    ctx.waitUntil((async () => {
+      const every = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'sync_every_hours'").first<{ value: string }>())?.value ?? 3);
+      const last = await env.DB.prepare("SELECT started_at FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<{ started_at: string }>();
+      const elapsedH = last ? (Date.now() - Date.parse(last.started_at)) / 3600_000 : Infinity;
+      if (elapsedH >= every - 0.1) await runSync(env, 'cron');
+    })());
+  },
+};

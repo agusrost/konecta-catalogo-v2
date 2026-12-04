@@ -1,0 +1,25 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "konecta-catalogo",
+  "main": "src/index.tsx",
+  "compatibility_date": "2025-11-01",
+  "assets": { "directory": "public" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "konecta-catalogo",
+      "database_id": "REEMPLAZAR_AL_CREAR_LA_BASE_EN_CLOUDFLARE",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Archivos de marketing (PDF originales e imágenes de los flyers)
+  "r2_buckets": [{ "binding": "FILES", "bucket_name": "konecta-catalogo-archivos" }],
+  // El reloj corre cada hora; la frecuencia real (1 a 24 h) se elige en /config/ajustes
+  "triggers": { "crons": ["0 * * * *"] },
+  "vars": {
+    "ADMIN_USER": "konecta",
+    "PRODUCTS_API_URL": "https://api2.maspedidos.com.ar/Konecta/productos"
+  }
+  // Secretos (NO van en este archivo):
+  //   ADMIN_PASSWORD_HASH  -> wrangler secret put ADMIN_PASSWORD_HASH
+}

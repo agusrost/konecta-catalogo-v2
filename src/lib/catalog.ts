@@ -1,0 +1,134 @@
+import { normSku } from './sync';
+import type { Role } from './types';
+
+export type CatalogItem = {
+  sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
+  images: string[]; price: number | null; isNew: boolean; firstSeen: string;
+};
+
+type Row = {
+  sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
+  price_list_1: number; price_list_2: number; images: string; first_seen_at: string; is_baseline: number;
+};
+
+async function settings(db: D1Database) {
+  const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
+  return Object.fromEntries(results.map((r) => [r.key, r.value]));
+}
+
+// Única función que decide qué precio sale del servidor: el invitado nunca recibe uno
+export async function searchProducts(db: D1Database, role: Role, opts: { q?: string; familia?: string; grupo?: string; marca?: string; page?: number; limit?: number; onlyNew?: boolean; codigos?: string[] }) {
+  const s = await settings(db);
+  const limit = Math.min(60, Math.max(1, opts.limit ?? 24));
+  const page = Math.max(1, opts.page ?? 1);
+  const newDays = Number(s.new_arrivals_days ?? 30);
+  const newSince = new Date(Date.now() - newDays * 86400_000).toISOString();
+
+  const where = ['active = 1'];
+  const binds: unknown[] = [];
+  const orderBinds: unknown[] = [];
+  let order = 'sku';
+  if (opts.grupo) { const raws = groupRaw(opts.grupo); where.push(`grupo IN (${raws.map(() => '?').join(',')})`); binds.push(...raws); }
+  if (opts.familia) { where.push('familia = ?'); binds.push(opts.familia); }
+  if (opts.marca) { where.push('marca = ?'); binds.push(opts.marca); }
+  if (opts.codigos?.length) {
+    where.push('sku_norm IN (SELECT value FROM json_each(?))');
+    binds.push(JSON.stringify(opts.codigos.map(normSku)));
+  }
+  if (opts.onlyNew) { where.push('is_baseline = 0 AND first_seen_at > ?'); binds.push(newSince); order = 'first_seen_at DESC, sku'; }
+  const q = (opts.q ?? '').trim();
+  if (q) {
+    const n = normSku(q);
+    // Cada palabra tiene que aparecer en la descripción, o el texto coincide con el comienzo del SKU
+    const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
+    where.push(`(sku_norm LIKE ? OR (${words.map(() => 'description LIKE ? COLLATE NOCASE').join(' AND ')}))`);
+    binds.push(`${n}%`, ...words.map((w) => `%${w}%`));
+    order = 'CASE WHEN sku_norm = ? THEN 0 WHEN sku_norm LIKE ? THEN 1 ELSE 2 END, sku';
+    orderBinds.push(n, `${n}%`);
+  }
+  const sqlWhere = where.join(' AND ');
+  const [rows, total] = await Promise.all([
+    db.prepare(`SELECT * FROM products WHERE ${sqlWhere} ORDER BY ${order} LIMIT ? OFFSET ?`)
+      .bind(...binds, ...orderBinds, limit, (page - 1) * limit).all<Row>(),
+    db.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${sqlWhere}`).bind(...binds).first<{ n: number }>(),
+  ]);
+  const listKey = role === 'distributor' ? s.price_list_distributor : s.price_list_client;
+  const items: CatalogItem[] = rows.results.map((p) => ({
+    sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
+    grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
+    price: role === 'guest' ? null : listKey === '2' ? p.price_list_2 : p.price_list_1,
+    isNew: !p.is_baseline && p.first_seen_at > newSince,
+    firstSeen: p.first_seen_at,
+  }));
+  return { total: total?.n ?? 0, page, limit, items };
+}
+
+export async function familias(db: D1Database) {
+  const { results } = await db.prepare(
+    "SELECT familia, COUNT(*) AS n FROM products WHERE active = 1 AND familia != '' GROUP BY familia ORDER BY n DESC"
+  ).all<{ familia: string; n: number }>();
+  return results;
+}
+
+// "02- MOTOSIERRAS" -> "Motosierras"
+// Zeus guarda los nombres sin acentos; acá se corrigen solo para mostrarlos
+const ACENTOS: Record<string, string> = {
+  'grupos electrogenos': 'Grupos electrógenos', 'cortadora de cesped': 'Cortadoras de césped',
+  'vibro apisonador': 'Vibroapisonadores', 'motor estacionario': 'Motores estacionarios',
+};
+export const prettyFamilia = (f: string) => {
+  const s = f.replace(/^\d+\s*-\s*/, '').trim().toLowerCase();
+  return ACENTOS[s] ?? s.charAt(0).toUpperCase() + s.slice(1);
+};
+
+// ---------- Índice: Grupo › Máquina › Marca, ordenado por el número de código de Zeus ----------
+// Mismo orden que el índice del catálogo anterior. Los grupos eléctricos (103 a 111) se agrupan en
+// "09- ELECTRICIDAD" como hacía ese catálogo; "Mercado Libre Lomas" es interno y no va al índice.
+const ELECTRICIDAD = '09- ELECTRICIDAD';
+const ELECTRIC_RAW = ['103', '106', '109', '110', '111'];
+const HIDDEN_GROUPS = ['', 'Mercado Libre Lomas'];
+
+export const groupKey = (raw: string) => (ELECTRIC_RAW.includes(raw) ? ELECTRICIDAD : raw);
+export const groupRaw = (key: string) => (key === ELECTRICIDAD ? ELECTRIC_RAW : [key]);
+const codeNum = (s: string) => { const m = s.match(/^(\d+)\s*-/); return m ? Number(m[1]) : 999; };
+const byCode = (a: string, b: string) => codeNum(a) - codeNum(b) || a.localeCompare(b, 'es');
+
+const titleCase = (s: string) => {
+  const t = s.replace(/^\d+\s*-\s*/, '').trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+export const prettyGroup = (k: string) => titleCase(k);
+// Marcas: Zeus guarda algunas solo con número (los nombres se quitaron por motivos legales)
+export const prettyMarca = (m: string) => {
+  if (/^\d+$/.test(m.trim())) return `Marca ${m.trim()}`;
+  const words = m.replace(/^\d+\s*-\s*/, '').trim().toLowerCase().replace(/\s*\/\s*/g, ' / ').split(' ');
+  return words.map((w) => (w === 'ri' || w === 'jmp' ? w.toUpperCase() : w === 'maquinas' ? 'Máquinas' : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
+};
+
+export type IndexNode = { key: string; label: string; count: number; familias: { key: string; label: string; count: number; marcas: { key: string; label: string; count: number }[] }[] };
+
+export async function indexTree(db: D1Database): Promise<IndexNode[]> {
+  const { results } = await db.prepare(
+    "SELECT grupo, familia, marca, COUNT(*) AS n FROM products WHERE active = 1 GROUP BY grupo, familia, marca"
+  ).all<{ grupo: string; familia: string; marca: string; n: number }>();
+  const groups = new Map<string, Map<string, Map<string, number>>>();
+  for (const r of results) {
+    if (HIDDEN_GROUPS.includes(r.grupo ?? '')) continue;
+    const g = groupKey(r.grupo);
+    const f = r.familia || 'Sin clasificar';
+    if (!groups.has(g)) groups.set(g, new Map());
+    const fams = groups.get(g)!;
+    if (!fams.has(f)) fams.set(f, new Map());
+    const m = r.marca || '';
+    fams.get(f)!.set(m, (fams.get(f)!.get(m) ?? 0) + r.n);
+  }
+  return [...groups.keys()].sort(byCode).map((g) => {
+    const fams = groups.get(g)!;
+    const familias = [...fams.keys()].sort(byCode).map((f) => {
+      const ms = fams.get(f)!;
+      const marcas = [...ms.keys()].filter(Boolean).sort(byCode).map((m) => ({ key: m, label: prettyMarca(m), count: ms.get(m)! }));
+      return { key: f, label: prettyFamilia(f), count: [...ms.values()].reduce((a, b) => a + b, 0), marcas };
+    });
+    return { key: g, label: prettyGroup(g), count: familias.reduce((a, f) => a + f.count, 0), familias };
+  });
+}
