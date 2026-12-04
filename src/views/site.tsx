@@ -43,6 +43,9 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
             <a href="/buscar?nuevos=1">Nuevos ingresos</a>
             <a href="/#contacto">Contacto</a>
           </nav>
+          <a class="btn btn--orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">
+            <span class="orders__long">Ir a plataforma de pedidos</span><span class="orders__short">Pedidos</span> <span aria-hidden="true">↗</span>
+          </a>
           {p.role === 'guest'
             ? <div style="display:flex;gap:8px"><a class="btn btn--ghost" href="/registro">Registrarse</a><a class="btn" href="/ingresar">Ingresar</a></div>
             : <form method="post" action="/salir" style="margin:0;display:flex;gap:12px;align-items:center">

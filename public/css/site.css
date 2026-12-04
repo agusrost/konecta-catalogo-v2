@@ -271,3 +271,12 @@ html{scroll-behavior:smooth}
   .promo .showcase{--stage:clamp(300px, calc(100svh - 150px), 640px)}
   .promo__close{top:8px;right:8px}
 }
+
+/* Botón a la plataforma de pedidos (se diferencia de Ingresar) */
+.btn--orders{background:var(--ink);color:#fff;margin-left:auto;white-space:nowrap}
+.btn--orders:hover{background:#000}
+.orders__short{display:none}
+.header .wrap > nav{margin-left:auto}
+@media (max-width:1100px){ .orders__long{display:none} .orders__short{display:inline} }
+@media (max-width:900px){ .header .btn--orders{padding:8px 12px} }
+@media (max-width:420px){ .header .wrap{gap:6px} .header .btn{padding:8px 10px;font-size:12px} }
