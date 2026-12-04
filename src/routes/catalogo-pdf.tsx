@@ -75,7 +75,8 @@ catalogoPdf.get('/', async (c) => {
   const settings = Object.fromEntries((await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]));
   const list = listFor(role, settings);
   const listName = listNameOf(role);
-  const withPrice = role !== 'guest';
+  // ?precios=no: el mismo catálogo sin ninguna lista de precios aplicada
+  const withPrice = role !== 'guest' && c.req.query('precios') !== 'no';
 
   // Secciones en el orden del índice (Grupo › Máquina); dentro, por marca y código
   const tree = (await indexTree(db)).filter((g) => !grupoSel || g.key === grupoSel);
@@ -105,7 +106,7 @@ catalogoPdf.get('/', async (c) => {
   const totalPages = pageNo - 1;
 
   const scope = familiaSel ? `${prettyGroup(grupoSel)} › ${prettyFamilia(familiaSel)}` : grupoSel ? prettyGroup(grupoSel) : 'Catálogo completo';
-  const footerLeft = `${withPrice ? `Lista ${listName}` : 'Listado sin precios'} · Precios al ${today()} · www.konecta.com.ar`;
+  const footerLeft = `${withPrice ? `Lista ${listName} · Precios al ${today()}` : `Catálogo sin precios · Actualizado al ${today()}`} · www.konecta.com.ar`;
   const wm = '<img class="wm" src="/img/marca-agua.png" alt="">';
   const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const foot = (n: number) => `<div class="pf"><span>${esc(footerLeft)}</span><span>Página ${n} de ${totalPages}</span></div>`;

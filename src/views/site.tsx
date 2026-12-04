@@ -9,6 +9,7 @@ const money = (n: number) => n.toLocaleString('es-AR', { style: 'currency', curr
 export type Notice = { text: string; link: string | null };
 
 const Icon = {
+  download: <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>,
   search: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>,
   prev: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M15 18l-6-6 6-6" /></svg>,
   next: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M9 18l6-6-6-6" /></svg>,
@@ -79,7 +80,7 @@ export const ProductCard = (p: { item: CatalogItem; role: Role }) => {
         {it.isNew && <span class="badge">Nuevo</span>}
       </div>
       <div class="card__body">
-        <span class="card__sku">SKU {it.sku}</span>
+        <span class="card__sku">Código {it.sku}</span>
         <span class="card__name">{it.pieza || it.sku}</span>
         <span class="card__comp">{[it.compatibilidad, it.medida].filter(Boolean).join(' · ')}</span>
         <div class="card__foot">
@@ -170,12 +171,17 @@ export const CatalogHome = (p: { role: Role; sections: CatalogSection[]; total: 
           <div class="cat__main">
             <div class="cat__bar">
               <SearchBox />
-              <p class="cat__dl">
-                <span>{p.role === 'guest' ? 'Listado:' : 'Lista de precios:'}</span>
-                <a href="/descargas/catalogo.xlsx">Excel ↓</a>
-                <a href="/catalogo/pdf">Catálogo PDF ↓</a>
-                <a href="/buscar?nuevos=1">Nuevos ingresos</a>
-              </p>
+              <div class="cat__dl">
+                {p.role === 'guest' ? <>
+                  <a class="dlbtn" href="/descargas/catalogo.xlsx">{Icon.download} Descargar listado en Excel</a>
+                  <a class="dlbtn" href="/catalogo/pdf">{Icon.download} Catálogo en PDF</a>
+                </> : <>
+                  <a class="dlbtn" href="/descargas/catalogo.xlsx">{Icon.download} Descargar lista de precios en Excel</a>
+                  <a class="dlbtn" href="/catalogo/pdf">{Icon.download} Catálogo en PDF</a>
+                  <a class="dlbtn" href="/catalogo/pdf?precios=no">{Icon.download} Descargar PDF sin precios</a>
+                </>}
+                <a class="cat__new" href="/buscar?nuevos=1">Nuevos ingresos →</a>
+              </div>
             </div>
             <div id="todo" class="cat__head">
               <h1 class="cat__title">Más que repuestos, soluciones.</h1>
