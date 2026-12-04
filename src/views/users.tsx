@@ -12,6 +12,7 @@ export type UserRow = {
 const tipo = (t: string) => (t === 'distributor' ? 'Distribuidor' : t === 'special' ? 'Especial' : 'Cliente');
 
 const estado = (u: UserRow) => {
+  if (u.status === 'vencido') return <span class="tag baja" title="Venció su tercer acceso temporal">Vencido (baja)</span>;
   if (u.status === 'rechazado') return <span class="tag baja">Rechazado</span>;
   if (!u.is_active) return <span class="tag baja">Inactivo</span>;
   if (u.temporary_access && u.temporary_expires_at)
@@ -141,6 +142,31 @@ export const UserForm = (p: { user?: UserRow; vendedores: string[]; error?: stri
         <p><button class="btn" type="submit">{isNew ? 'Crear usuario aprobado' : 'Guardar cambios'}</button></p>
         {!isNew && u.temporary_expires_at && <p class="muted">Acceso temporal: vence {fmt(u.temporary_expires_at)} · usados {u.temporary_grants_used}.</p>}
       </form>
+      {!isNew && (
+        <div class="card">
+          <h2>Eliminar usuario</h2>
+          <p class="muted">Lo borra de la base de datos. Si lo necesita, puede volver a registrarse con el mismo nombre de usuario.</p>
+          <p><a class="btn" href={`/config/usuarios/${u.id}/eliminar`} style="background:var(--red)">Eliminar usuario…</a></p>
+        </div>
+      )}
+    </Shell>
+  );
+};
+
+export const DeleteUserPage = (p: { user: UserRow }) => {
+  const u = p.user;
+  return (
+    <Shell tab="usuarios">
+      <p><a href={`/config/usuarios/${u.id}`}>← Volver al usuario</a></p>
+      <h1>¿Eliminar a {u.full_name ?? u.username}?</h1>
+      <div class="card">
+        <p>Usuario <b>{u.username}</b> · {u.email ?? 'sin email'} · {tipo(u.profile_type)} · {u.vendedor ?? ''}</p>
+        <p class="muted">Se borra de la base de datos y se cierran sus sesiones. No se puede deshacer: si quiere volver, tiene que registrarse de nuevo y aprobarlo otra vez.</p>
+        <form method="post" action={`/config/usuarios/${u.id}/eliminar`} style="display:flex;gap:10px;align-items:center">
+          <button class="btn" type="submit" style="background:var(--red)">Sí, eliminar definitivamente</button>
+          <a href={`/config/usuarios/${u.id}`}>Cancelar</a>
+        </form>
+      </div>
     </Shell>
   );
 };

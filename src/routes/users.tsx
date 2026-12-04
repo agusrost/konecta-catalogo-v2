@@ -3,7 +3,9 @@ import type { Context } from 'hono';
 import { hashPassword } from '../lib/crypto';
 import { clientIp, sameOrigin } from '../lib/session';
 import { nowIso, type Env } from '../lib/types';
-import { RegisterPage, UserForm, UsersPage, type UserRow } from '../views/users';
+import { DeleteUserPage, RegisterPage, UserForm, UsersPage, type UserRow } from '../views/users';
+
+export const VENCIDO_MSG = 'Acceso denegado: cliente vencido. Comunicate con la empresa.';
 
 const MAX_TEMP_GRANTS = 3;
 
@@ -21,11 +23,17 @@ async function logAction(c: Context<Env>, action: string, userId: number | null,
 const str = (v: unknown) => String(v ?? '').trim();
 const opt = (v: unknown) => str(v) || null;
 
-// Vence el acceso temporal si corresponde. Se usa en el login y al resolver la sesión.
-export async function expireTemporary(db: D1Database, userId: number) {
-  await db.prepare(`
-    UPDATE users SET is_approved = 0, temporary_access = 0, status = 'pendiente'
-    WHERE id = ? AND temporary_access = 1 AND temporary_expires_at < ?`).bind(userId, nowIso()).run();
+// Vencimiento del acceso temporal (se puede otorgar hasta 3 veces):
+// en los dos primeros vencimientos vuelve a "pendiente"; al tercero queda dado de baja ("vencido").
+// Un usuario vencido no puede entrar ni volver a registrarse: solo se habilita si el panel lo elimina.
+const EXPIRE_SQL = `UPDATE users SET is_approved = 0, temporary_access = 0,
+    status = CASE WHEN COALESCE(temporary_grants_used, 0) >= ${MAX_TEMP_GRANTS} THEN 'vencido' ELSE 'pendiente' END,
+    is_active = CASE WHEN COALESCE(temporary_grants_used, 0) >= ${MAX_TEMP_GRANTS} THEN 0 ELSE is_active END
+  WHERE temporary_access = 1 AND temporary_expires_at < ?1`;
+
+export async function expireTemporary(db: D1Database, userId?: number) {
+  await db.prepare(userId === undefined ? EXPIRE_SQL : `${EXPIRE_SQL} AND id = ?2`)
+    .bind(...(userId === undefined ? [nowIso()] : [nowIso(), userId])).run();
 }
 
 // ---------- Panel: /config/usuarios (protegido por requireAdmin en index) ----------
@@ -36,8 +44,7 @@ usersAdmin.get('/', async (c) => {
   const vista = c.req.query('vista') === 'todos' ? 'todos' : 'pendientes';
   const q = str(c.req.query('q'));
   // Vence los accesos temporales antes de listar
-  await db.prepare(`UPDATE users SET is_approved = 0, temporary_access = 0, status = 'pendiente'
-    WHERE temporary_access = 1 AND temporary_expires_at < ?`).bind(nowIso()).run();
+  await expireTemporary(db);
 
   const where = vista === 'pendientes'
     ? ["is_active = 1", "is_approved = 0", "status = 'pendiente'"]
@@ -83,6 +90,27 @@ usersAdmin.post('/:id{[0-9]+}/temporal', async (c) => {
     temporary_grants_used = COALESCE(temporary_grants_used, 0) + 1, reviewed_at = ? WHERE id = ?`).bind(vence, nowIso(), id).run();
   await logAction(c, 'temporal', id, `${dias} días`);
   return back(c, `Acceso temporal de ${dias} días otorgado a ${u.full_name ?? u.username}.`);
+});
+
+// Eliminar de la base: confirmación en una página aparte (sin diálogos del navegador)
+usersAdmin.get('/:id{[0-9]+}/eliminar', async (c) => {
+  const u = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(Number(c.req.param('id'))).first<UserRow>();
+  if (!u) return c.notFound();
+  return c.html(<DeleteUserPage user={u} />);
+});
+
+usersAdmin.post('/:id{[0-9]+}/eliminar', async (c) => {
+  const id = Number(c.req.param('id'));
+  const u = await c.env.DB.prepare('SELECT username, full_name, email FROM users WHERE id = ?').bind(id)
+    .first<{ username: string; full_name: string | null; email: string | null }>();
+  if (!u) return back(c, 'Usuario no encontrado.', 'todos');
+  await c.env.DB.batch([
+    c.env.DB.prepare("DELETE FROM sessions WHERE kind = 'user' AND user_id = ?").bind(id),
+    c.env.DB.prepare('DELETE FROM users WHERE id = ?').bind(id),
+  ]);
+  // Queda registro de quién era, por si hace falta consultarlo después
+  await logAction(c, 'eliminar', id, `${u.username} · ${u.full_name ?? ''} · ${u.email ?? ''}`);
+  return back(c, `Usuario ${u.full_name ?? u.username} eliminado. Puede volver a registrarse.`, 'todos');
 });
 
 usersAdmin.post('/:id{[0-9]+}/rechazar', async (c) => {
@@ -183,7 +211,7 @@ registro.post('/', async (c) => {
 
   // Si hay varias cuentas con ese nombre (sitio anterior), alcanza con que una esté activa para rechazarlo
   const existing = await db.prepare(`SELECT id, status, is_active FROM users WHERE lower(trim(username)) = lower(?)
-    ORDER BY (is_active = 1 AND status != 'rechazado') DESC, id LIMIT 1`)
+    ORDER BY (status = 'vencido' OR (is_active = 1 AND status != 'rechazado')) DESC, id LIMIT 1`)
     .bind(username.trim()).first<{ id: number; status: string; is_active: number }>();
   const hash = await hashPassword(password);
   const fields = [email, str(b.full_name), opt(b.phone), opt(b.company), str(b.direccion), str(b.localidad),
@@ -191,6 +219,7 @@ registro.post('/', async (c) => {
 
   if (existing) {
     // Como en el sitio actual: una cuenta rechazada o inactiva puede volver a pedir acceso
+    if (existing.status === 'vencido') return fail(VENCIDO_MSG);
     if (existing.is_active && existing.status !== 'rechazado') return fail('Ese nombre de usuario ya existe. Elegí otro.');
     await db.prepare(`UPDATE users SET email = ?, full_name = ?, phone = ?, company = ?, direccion = ?, localidad = ?,
       provincia = ?, codigo_postal = ?, numero_cliente = ?, client_code = ?, vendedor = ?, password_hash = ?,

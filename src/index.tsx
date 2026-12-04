@@ -8,7 +8,7 @@ import {
 import { runSync } from './lib/sync';
 import type { Bindings, Env, Role } from './lib/types';
 import { AjustesPage, Dashboard, IngresosPage, LoginPage } from './views/config';
-import { expireTemporary, registro, usersAdmin } from './routes/users';
+import { VENCIDO_MSG, expireTemporary, registro, usersAdmin } from './routes/users';
 import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './routes/content';
 import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
 import { descargas } from './routes/descargas';
@@ -193,13 +193,19 @@ async function loginUser(c: Context<Env>, username: string, password: string): P
   }
   // Hash de relleno para que el tiempo de respuesta no revele si el usuario existe
   if (!candidates.length) await verifyPassword(password, 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
-  if (!u || !u.is_active) {
+  if (!u) {
     await recordFailure(c, 'user');
     return { ok: false, status: 401, error: 'Los datos ingresados son incorrectos' };
   }
   await expireTemporary(c.env.DB, u.id);
-  const fresh = await c.env.DB.prepare('SELECT is_approved FROM users WHERE id = ?').bind(u.id).first<{ is_approved: number }>();
-  u.is_approved = fresh?.is_approved ?? 0;
+  const fresh = await c.env.DB.prepare('SELECT is_active, is_approved, status FROM users WHERE id = ?').bind(u.id)
+    .first<{ is_active: number; is_approved: number; status: string }>();
+  if (fresh?.status === 'vencido') return { ok: false, status: 403, error: VENCIDO_MSG };
+  if (!fresh?.is_active) {
+    await recordFailure(c, 'user');
+    return { ok: false, status: 401, error: 'Los datos ingresados son incorrectos' };
+  }
+  u.is_approved = fresh.is_approved;
   if (!u.is_approved) return { ok: false, status: 403, error: 'Tu cuenta está pendiente de aprobación' };
   await clearFailures(c, 'user');
   await createSession(c, 'user', u.id);
