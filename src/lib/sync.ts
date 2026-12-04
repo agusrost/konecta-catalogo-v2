@@ -31,7 +31,8 @@ export function parseApi(raw: string): { products: ApiProduct[]; rejected: strin
     if (prices.some(Number.isNaN) || Number.isNaN(stock) || Number.isNaN(fieldB)) { rejected.push(rec.slice(0, 120)); continue; }
     const marca = p[p.length - 14], familia = p[p.length - 15], grupo = p[p.length - 16];
     const sku = p[0];
-    const description = p.slice(1, p.length - 16).join(' - ');
+    // "Mercado Libre Lomas" es un dato interno que Zeus agrega al final de algunas descripciones: no se muestra
+    const description = p.slice(1, p.length - 16).join(' - ').replace(/\s*-\s*Mercado Libre Lomas\s*$/i, '').trim();
     const [pieza = '', compatibilidad = '', medida = ''] = description.split('|').map((s) => s.trim());
     let images: string[] = [];
     if (url.startsWith('http')) {
