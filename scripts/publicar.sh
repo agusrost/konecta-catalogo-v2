@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Publicación en Cloudflare (lo corre GitHub Actions). Cada paso que falla deja
+# un aviso con el final de su salida, visible en la pestaña Actions.
+set -uo pipefail
+
+paso() {
+  local nombre="$1"; shift
+  echo "::group::$nombre"
+  "$@" 2>&1 | tee /tmp/paso.log
+  local rc=${PIPESTATUS[0]}
+  echo "::endgroup::"
+  if [ "$rc" -ne 0 ]; then
+    local fin; fin=$(tail -c 1500 /tmp/paso.log | tr '\n' ' ' | sed 's/%/%25/g')
+    echo "::error title=Falló: $nombre::$fin"
+    exit "$rc"
+  fi
+}
+
+[ -n "${CLOUDFLARE_API_TOKEN:-}" ] || { echo "::error::Falta el secreto CLOUDFLARE_API_TOKEN"; exit 1; }
+[ -n "${CLOUDFLARE_ACCOUNT_ID:-}" ] || { echo "::error::Falta el secreto CLOUDFLARE_ACCOUNT_ID"; exit 1; }
+
+paso "Verificar acceso a Cloudflare" npx wrangler whoami
+
+paso "Listar bases D1" sh -c 'npx wrangler d1 list --json > /tmp/d1.json'
+ID=$(jq -r '.[] | select(.name=="konecta-catalogo") | .uuid' /tmp/d1.json)
+if [ -z "$ID" ]; then
+  paso "Crear base D1" npx wrangler d1 create konecta-catalogo --location enam
+  paso "Listar bases D1" sh -c 'npx wrangler d1 list --json > /tmp/d1.json'
+  ID=$(jq -r '.[] | select(.name=="konecta-catalogo") | .uuid' /tmp/d1.json)
+  echo "::notice::Base D1 creada"
+fi
+[ -n "$ID" ] || { echo "::error::No se encontró la base D1"; exit 1; }
+sed -i "s/REEMPLAZAR_AL_CREAR_LA_BASE_EN_CLOUDFLARE/$ID/" wrangler.jsonc
+
+paso "Listar buckets R2" sh -c 'npx wrangler r2 bucket list > /tmp/r2.txt'
+if ! grep -q "konecta-catalogo-archivos" /tmp/r2.txt; then
+  paso "Crear bucket R2" npx wrangler r2 bucket create konecta-catalogo-archivos
+  echo "::notice::Bucket R2 creado"
+fi
+
+paso "Migraciones de la base (solo agregan)" npx wrangler d1 migrations apply DB --remote
+paso "Publicar el Worker" npx wrangler deploy
+URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/paso.log | head -1)
+
+if [ -n "${ADMIN_PASSWORD_HASH:-}" ]; then
+  paso "Contraseña del panel" sh -c 'printf "%s" "$ADMIN_PASSWORD_HASH" | npx wrangler secret put ADMIN_PASSWORD_HASH'
+else
+  echo "::warning::Falta el secreto ADMIN_PASSWORD_HASH: el panel /config no va a dejar entrar."
+fi
+
+if [ -n "$URL" ]; then
+  echo "::notice title=Dirección de prueba::$URL"
+  echo "### Publicado en $URL" >> "$GITHUB_STEP_SUMMARY"
+else
+  echo "::warning::Publicado, pero no apareció la dirección workers.dev (puede faltar elegir el subdominio en Workers & Pages)."
+fi

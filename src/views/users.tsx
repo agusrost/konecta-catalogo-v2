@@ -30,6 +30,7 @@ export const UsersPage = (p: {
     <div class="row" style="align-items:center;margin-bottom:12px">
       <h1 style="margin:0">Usuarios</h1>
       <div style="flex:0;white-space:nowrap"><a class="btn" href="/config/usuarios/nuevo">+ Crear usuario</a></div>
+      {p.todos === 0 && <div style="flex:0;white-space:nowrap"><a href="/config/usuarios/importar">Importar usuarios del sitio anterior</a></div>}
     </div>
     <form method="get" action="/config/usuarios" class="card row" style="align-items:center">
       <input type="hidden" name="vista" value={p.vista} />
@@ -170,6 +171,34 @@ export const DeleteUserPage = (p: { user: UserRow }) => {
     </Shell>
   );
 };
+
+export const ImportUsersPage = (p: { existing: number; error?: string; result?: { imported: number; skipped: number; total: number; replaced: number } }) => (
+  <Shell tab="usuarios">
+    <p><a href="/config/usuarios?vista=todos">← Volver a usuarios</a></p>
+    <h1>Importar usuarios del sitio anterior</h1>
+    {p.error && <div class="err">{p.error}</div>}
+    {p.result ? (
+      <div class="card">
+        <p><b>Importación terminada.</b></p>
+        <p>Importados: <b>{p.result.imported}</b> · Accesos temporales vencidos que no se migraron: <b>{p.result.skipped}</b>
+          {p.result.replaced > 0 && <> · Reemplazó {p.result.replaced} usuarios que había antes</>}</p>
+        <p>Usuarios en la base ahora: <b>{p.result.total}</b></p>
+        <p><a class="btn" href="/config/usuarios?vista=todos">Ver usuarios</a></p>
+      </div>
+    ) : (
+      <form method="post" enctype="multipart/form-data" class="card">
+        <p class="muted">Subí el archivo <b>usuarios-konecta.json</b> generado a partir del respaldo de Replit. Las contraseñas vienen cifradas.
+          Los accesos temporales que ya vencieron no se importan.</p>
+        <p><input type="file" name="archivo" accept=".json,application/json" required /></p>
+        {p.existing > 0 && (
+          <p style="color:var(--red)"><label><input type="checkbox" name="reemplazar" value="si" /> Ya hay {p.existing} usuarios cargados.
+            Entiendo que se van a <b>borrar todos</b> y reemplazar por los del archivo.</label></p>
+        )}
+        <p><button class="btn" type="submit">Importar</button></p>
+      </form>
+    )}
+  </Shell>
+);
 
 // Registro público provisorio (el diseño final llega con la propuesta visual)
 export const RegisterPage = (p: { vendedores: string[]; error?: string; ok?: boolean; values?: Record<string, string> }) => {

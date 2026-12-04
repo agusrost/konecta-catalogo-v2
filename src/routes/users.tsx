@@ -3,7 +3,7 @@ import type { Context } from 'hono';
 import { hashPassword } from '../lib/crypto';
 import { clientIp, sameOrigin } from '../lib/session';
 import { nowIso, type Env } from '../lib/types';
-import { DeleteUserPage, RegisterPage, UserForm, UsersPage, type UserRow } from '../views/users';
+import { DeleteUserPage, ImportUsersPage, RegisterPage, UserForm, UsersPage, type UserRow } from '../views/users';
 
 export const VENCIDO_MSG = 'Acceso denegado: cliente vencido. Comunicate con la empresa.';
 
@@ -123,6 +123,75 @@ usersAdmin.post('/:id{[0-9]+}/rechazar', async (c) => {
 });
 
 usersAdmin.get('/nuevo', async (c) => c.html(<UserForm vendedores={await vendedores(c.env.DB)} />));
+
+// ---------- Importación de usuarios del sitio anterior ----------
+// Recibe el archivo JSON generado a partir del respaldo de Replit (contraseñas ya cifradas).
+// No ejecuta SQL del archivo: cada campo se valida y se inserta con parámetros.
+type ImportUser = {
+  id: number; username: string; email: string | null; password_hash: string; profile_type: string;
+  is_active: number; is_approved: number; full_name: string | null; phone: string | null; company: string | null;
+  direccion: string | null; localidad: string | null; provincia: string | null; codigo_postal: string | null;
+  client_code: string | null; numero_cliente: string | null; vendedor: string | null; temporary_access: number;
+  temporary_expires_at: string | null; temporary_grants_used: number; created_at: string;
+};
+
+function validImportUser(u: ImportUser) {
+  const s = (v: unknown, max = 255) => v === null || (typeof v === 'string' && v.length <= max);
+  return Number.isInteger(u.id) && u.id > 0 && typeof u.username === 'string' && u.username.trim() !== '' && u.username.length <= 100
+    && typeof u.password_hash === 'string' && /^pbkdf2\$100000\$[A-Za-z0-9+/=]+\$[A-Za-z0-9+/=]+$/.test(u.password_hash)
+    && ['client', 'distributor', 'special'].includes(u.profile_type)
+    && [0, 1].includes(u.is_active) && [0, 1].includes(u.is_approved) && [0, 1].includes(u.temporary_access)
+    && Number.isInteger(u.temporary_grants_used) && typeof u.created_at === 'string'
+    && [u.email, u.full_name, u.phone, u.company, u.direccion, u.localidad, u.provincia, u.codigo_postal,
+      u.client_code, u.numero_cliente, u.vendedor, u.temporary_expires_at].every((v) => s(v));
+}
+
+usersAdmin.get('/importar', async (c) => {
+  const n = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>();
+  return c.html(<ImportUsersPage existing={n?.n ?? 0} />);
+});
+
+usersAdmin.post('/importar', async (c) => {
+  const db = c.env.DB;
+  const b = await c.req.parseBody();
+  const existing = (await db.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())?.n ?? 0;
+  const fail = (error: string) => c.html(<ImportUsersPage existing={existing} error={error} />, 400);
+  const file = b.archivo;
+  if (!(file instanceof File) || file.size === 0) return fail('Elegí el archivo usuarios-konecta.json.');
+  if (file.size > 5_000_000) return fail('El archivo es demasiado grande.');
+  let data: { origen?: string; users?: ImportUser[] };
+  try { data = JSON.parse(await file.text()); } catch { return fail('El archivo no es un JSON válido.'); }
+  if (data.origen !== 'replit-catalogobrillante' || !Array.isArray(data.users) || !data.users.length)
+    return fail('Este archivo no es una exportación de usuarios del sitio anterior.');
+  const bad = data.users.filter((u) => !validImportUser(u));
+  if (bad.length) return fail(`Hay ${bad.length} usuarios con datos inválidos (primer ID: ${bad[0]?.id ?? '?'}). No se importó nada.`);
+  if (existing > 0 && b.reemplazar !== 'si')
+    return fail(`Ya hay ${existing} usuarios cargados. Para reemplazarlos marcá la casilla de confirmación.`);
+
+  // Decisión de Konecta (04/12/2026): los accesos temporales ya vencidos no se migran
+  const now = nowIso();
+  const toImport = data.users.filter((u) => !(u.temporary_access === 1 && u.temporary_expires_at && u.temporary_expires_at < now));
+  const skipped = data.users.length - toImport.length;
+  const stmts: D1PreparedStatement[] = [];
+  if (existing > 0) {
+    stmts.push(db.prepare("DELETE FROM sessions WHERE kind = 'user'"), db.prepare('DELETE FROM users'));
+  }
+  for (let i = 0; i < toImport.length; i += 100) {
+    stmts.push(db.prepare(`
+      INSERT INTO users (id, username, email, password_hash, profile_type, is_active, is_approved, full_name, phone, company,
+        direccion, localidad, provincia, codigo_postal, client_code, numero_cliente, vendedor, temporary_access,
+        temporary_expires_at, temporary_grants_used, created_at, status)
+      SELECT j->>'id', j->>'username', j->>'email', j->>'password_hash', j->>'profile_type', j->>'is_active', j->>'is_approved',
+        j->>'full_name', j->>'phone', j->>'company', j->>'direccion', j->>'localidad', j->>'provincia', j->>'codigo_postal',
+        j->>'client_code', j->>'numero_cliente', j->>'vendedor', j->>'temporary_access', j->>'temporary_expires_at',
+        j->>'temporary_grants_used', j->>'created_at', CASE WHEN j->>'is_approved' = 1 THEN 'aprobado' ELSE 'pendiente' END
+      FROM (SELECT value AS j FROM json_each(?))`).bind(JSON.stringify(toImport.slice(i, i + 100))));
+  }
+  await db.batch(stmts);
+  const total = (await db.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>())?.n ?? 0;
+  await logAction(c, 'importar', null, `${toImport.length} importados, ${skipped} temporales vencidos omitidos, reemplazo: ${existing > 0 ? 'sí' : 'no'}`);
+  return c.html(<ImportUsersPage existing={total} result={{ imported: toImport.length, skipped, total, replaced: existing }} />);
+});
 
 usersAdmin.post('/nuevo', async (c) => {
   const b = await c.req.parseBody();
