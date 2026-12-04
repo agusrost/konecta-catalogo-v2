@@ -185,7 +185,10 @@ export const media = new Hono<Env>();
 
 media.get('/flyers/:batch/:file', async (c) => {
   const { batch, file } = c.req.param();
-  if (!/^[0-9a-f-]{36}$/.test(batch) || !/^pagina-\d+\.(webp|png)$/.test(file)) return c.notFound();
+  // Lotes subidos desde el panel (uuid/pagina-N) o los flyers iniciales precargados (inicial/nombre.webp)
+  const ok = (/^[0-9a-f-]{36}$/.test(batch) && /^pagina-\d+\.(webp|png)$/.test(file))
+    || (batch === 'inicial' && /^[a-z0-9-]+\.webp$/.test(file));
+  if (!ok) return c.notFound();
   const obj = await c.env.FILES.get(`flyers/${batch}/${file}`);
   if (!obj) return c.notFound();
   const headers = new Headers();

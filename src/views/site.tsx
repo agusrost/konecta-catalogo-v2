@@ -1,6 +1,6 @@
 import { listName, roleLabel } from '../lib/prices';
 import type { Child } from 'hono/jsx';
-import type { CatalogItem } from '../lib/catalog';
+import type { CatalogItem, CatalogSection } from '../lib/catalog';
 import { prettyFamilia, prettyGroup, prettyMarca, type IndexNode } from '../lib/catalog';
 import type { Role } from '../lib/types';
 
@@ -121,44 +121,109 @@ export const Showcase = (p: { flyers: FlyerItem[] }) => (
 );
 
 export const SearchBox = (p: { q?: string; big?: boolean }) => (
-  <form class="search" method="get" action="/buscar" role="search">
+  <form class="search" method="get" action="/buscar" role="search" data-suggest>
     {Icon.search}
     <label class="sr-only" for="q">Buscar repuestos</label>
-    <input id="q" name="q" value={p.q ?? ''} placeholder="Código o repuesto" autocomplete="off" />
+    <input id="q" name="q" value={p.q ?? ''} placeholder="Código o repuesto" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug" />
+    <ul class="sug" id="sug" role="listbox" hidden></ul>
     <button class="btn" type="submit">Buscar</button>
   </form>
 );
 
-export const HomeView = (p: { role: Role; flyers: FlyerItem[]; nuevos: CatalogItem[]; familias: { familia: string; n: number }[]; total: number }) => (
-  <>
-    {p.flyers.length > 0 && <Showcase flyers={p.flyers} />}
-    <section class="hero">
-      <div class="wrap">
-        <h1 class="fit" data-min="18">Más que repuestos, soluciones.</h1>
-        <p>{p.total.toLocaleString('es-AR')} productos para motosierras, desmalezadoras, grupos electrógenos y más.</p>
-        <SearchBox />
-        <p class="dl-row" style="justify-content:center;margin:14px 0 0">
-          <span>{p.role === 'guest' ? 'Listado de productos:' : 'Lista de precios:'}</span>
-          <a href="/descargas/catalogo.xlsx">Excel ↓</a>
-          <a href="/catalogo/pdf">Catálogo PDF ↓</a>
-          <a href="/indice">Ver índice</a>
-        </p>
-        <div class="chips" id="maquinas">
-          {p.familias.slice(0, 10).map((f) => (
-            <a class="chip" href={`/buscar?familia=${encodeURIComponent(f.familia)}`}>{prettyFamilia(f.familia)}</a>
-          ))}
-        </div>
-      </div>
-    </section>
-    {p.nuevos.length > 0 && (
-      <section class="section">
-        <div class="wrap">
-          <div class="section__head"><h2 class="fit" data-min="18">Nuevos ingresos</h2><a href="/buscar?nuevos=1">Ver todos →</a></div>
-          <div class="grid">{p.nuevos.map((it) => <ProductCard item={it} role={p.role} />)}</div>
+// ---------- Portada: catálogo completo con índice navegable ----------
+export const CatalogHome = (p: { role: Role; sections: CatalogSection[]; total: number; flyers: FlyerItem[] }) => {
+  const count = (f: CatalogSection['familias'][number]) => f.marcas.reduce((a, m) => a + m.items.length, 0);
+  const gcount = (g: CatalogSection) => g.familias.reduce((a, f) => a + count(f), 0);
+  return (
+    <>
+      {p.flyers.length > 0 && <FlyerPopup flyers={p.flyers} />}
+      <section class="cat" id="catalogo">
+        <div class="wrap cat__wrap">
+          <aside class="cat__side" aria-label="Índice de repuestos">
+            <details class="cat__drawer" open>
+              <summary class="cat__drawer-btn">Índice de repuestos</summary>
+              <nav class="tree">
+                <a class="tree__all" href="#todo"><span>Todos los productos</span><span class="tree__n">{p.total.toLocaleString('es-AR')}</span></a>
+                {p.sections.map((g) => (
+                  <details class="tree__g" data-anchor={g.anchor}>
+                    <summary><span>{g.label}</span><span class="tree__n">{gcount(g)}</span></summary>
+                    <div class="tree__body">
+                      <a class="tree__f tree__f--all" href={`#${g.anchor}`}><span>Ver todo {g.label.toLowerCase()}</span></a>
+                      {g.familias.map((f) => (f.marcas.length > 1 ? (
+                        <details class="tree__fd" data-anchor={f.anchor}>
+                          <summary><span>{f.label}</span><span class="tree__n">{count(f)}</span></summary>
+                          <a class="tree__m" href={`#${f.anchor}`}><span>Ver todas</span></a>
+                          {f.marcas.map((m) => <a class="tree__m" href={`#${m.anchor}`} data-anchor={m.anchor}><span>{m.label || 'Otras marcas'}</span><span class="tree__n">{m.items.length}</span></a>)}
+                        </details>
+                      ) : (
+                        <a class="tree__f" href={`#${f.anchor}`} data-anchor={f.anchor}><span>{f.label}</span><span class="tree__n">{count(f)}</span></a>
+                      )))}
+                    </div>
+                  </details>
+                ))}
+              </nav>
+            </details>
+          </aside>
+          <div class="cat__main">
+            <div class="cat__bar">
+              <SearchBox />
+              <p class="cat__dl">
+                <span>{p.role === 'guest' ? 'Listado:' : 'Lista de precios:'}</span>
+                <a href="/descargas/catalogo.xlsx">Excel ↓</a>
+                <a href="/catalogo/pdf">Catálogo PDF ↓</a>
+                <a href="/buscar?nuevos=1">Nuevos ingresos</a>
+              </p>
+            </div>
+            <div id="todo" class="cat__head">
+              <h1 class="cat__title">Más que repuestos, soluciones.</h1>
+              <span class="card__sku">{p.total.toLocaleString('es-AR')} productos{p.role === 'guest' ? ' · ingresá para ver precios' : ''}</span>
+            </div>
+            {p.sections.map((g) => (
+              <section class="sec" id={g.anchor} data-sec={g.anchor}>
+                <h2 class="sec__g">{g.label}</h2>
+                {g.familias.map((f) => (
+                  <div class="sec__f" id={f.anchor} data-sec={f.anchor}>
+                    <h3 class="sec__fh">{f.label}<span class="tree__n">{count(f)}</span></h3>
+                    {f.marcas.map((m) => (
+                      <div class="sec__m" id={m.anchor} data-sec={m.anchor}>
+                        {f.marcas.length > 1 && <h4 class="sec__mh">{m.label || 'Otras marcas'}</h4>}
+                        <div class="grid grid--4">{m.items.map((it) => <ProductCard item={it} role={p.role} />)}</div>
+                      </div>
+                    ))}
+                  </div>
+                ))}
+              </section>
+            ))}
+          </div>
         </div>
       </section>
-    )}
-  </>
+    </>
+  );
+};
+
+// Ventana emergente con los flyers, al entrar a la portada (una vez por visita)
+export const FlyerPopup = (p: { flyers: FlyerItem[] }) => (
+  <div class="promo" id="promo" role="dialog" aria-modal="true" aria-label="Novedades" hidden>
+    <div class="promo__box">
+      <button class="promo__close" type="button" aria-label="Cerrar">{Icon.close}</button>
+      <div class="promo__stage">
+        {p.flyers.map((f, i) => (
+          <figure class="promo__slide" data-codes={f.codes ?? ''} hidden={i !== 0}>
+            <img src={`/media/${f.image_key}`} alt={f.title} loading={i === 0 ? 'eager' : 'lazy'} />
+          </figure>
+        ))}
+        {p.flyers.length > 1 && <>
+          <button class="promo__nav promo__prev" type="button" aria-label="Anterior">{Icon.prev}</button>
+          <button class="promo__nav promo__next" type="button" aria-label="Siguiente">{Icon.next}</button>
+        </>}
+      </div>
+      <div class="promo__foot">
+        {p.flyers.length > 1 && <div class="promo__dots">{p.flyers.map((_, i) => <button type="button" aria-label={`Flyer ${i + 1}`} aria-current={i === 0 ? 'true' : 'false'}></button>)}</div>}
+        <a class="btn promo__cta" href="/buscar" hidden>Ver en el catálogo</a>
+        <button class="btn btn--ghost promo__skip" type="button">Ir al catálogo</button>
+      </div>
+    </div>
+  </div>
 );
 
 export const SearchView = (p: { role: Role; q: string; familia?: string; grupo?: string; marca?: string; tree: IndexNode[]; nuevos: boolean; codigos?: string[]; total: number; page: number; limit: number; items: CatalogItem[] }) => {

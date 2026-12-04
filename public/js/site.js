@@ -62,4 +62,61 @@
   document.fonts?.ready.then(fitAll);
   let r = null;
   addEventListener('resize', () => { cancelAnimationFrame(r); r = requestAnimationFrame(fitAll); });
+
+  // ---------- Sugerencias del buscador ----------
+  // Muestra repuestos cuyo código empieza con lo escrito o cuya descripción contiene las palabras.
+  document.querySelectorAll('form[data-suggest]').forEach((form) => {
+    const input = form.querySelector('input[name="q"]');
+    const list = form.querySelector('.sug');
+    if (!input || !list) return;
+    let items = [], sel = -1, timer = null, ctrl = null, lastQ = '';
+    const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+    const hide = () => { list.hidden = true; input.setAttribute('aria-expanded', 'false'); sel = -1; };
+    const go = (sku) => { location.href = '/buscar?q=' + encodeURIComponent(sku); };
+    const paint = () => {
+      list.querySelectorAll('[role="option"]').forEach((li, k) => li.setAttribute('aria-selected', k === sel ? 'true' : 'false'));
+    };
+    const render = (data, q) => {
+      items = data.items;
+      if (!items.length) { list.innerHTML = '<li class="sug__empty">Sin coincidencias. Probá con otra palabra o el código.</li>'; }
+      else {
+        list.innerHTML = items.map((it, k) => `<li role="option" id="sug-${k}" data-sku="${esc(it.sku)}" aria-selected="false">
+          ${it.img ? `<img src="${esc(it.img)}" alt="" loading="lazy">` : '<span class="sug__noimg"></span>'}
+          <span class="sug__tx"><b>${esc(it.sku)}</b> ${esc(it.pieza)}<small>${esc(it.comp)}</small></span></li>`).join('')
+          + (data.total > items.length ? `<li class="sug__all" role="option" data-all="1">Ver los ${data.total} resultados para "${esc(q)}"</li>` : '');
+      }
+      list.hidden = false; input.setAttribute('aria-expanded', 'true'); sel = -1;
+    };
+    input.addEventListener('input', () => {
+      const q = input.value.trim();
+      clearTimeout(timer);
+      if (q.length < 2) { hide(); return; }
+      timer = setTimeout(async () => {
+        if (q === lastQ && !list.hidden) return;
+        lastQ = q; ctrl?.abort(); ctrl = new AbortController();
+        try {
+          const r = await fetch('/api/sugerencias?q=' + encodeURIComponent(q), { signal: ctrl.signal });
+          if (r.ok && input.value.trim() === q) render(await r.json(), q);
+        } catch { /* cancelada */ }
+      }, 180);
+    });
+    input.addEventListener('keydown', (e) => {
+      const opts = [...list.querySelectorAll('[role="option"]')];
+      if (list.hidden || !opts.length) return;
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % opts.length; paint(); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + opts.length) % opts.length; paint(); }
+      else if (e.key === 'Escape') hide();
+      else if (e.key === 'Enter' && sel >= 0) {
+        e.preventDefault();
+        const o = opts[sel]; if (o.dataset.sku) go(o.dataset.sku); else form.submit();
+      }
+    });
+    list.addEventListener('mousedown', (e) => {
+      const o = e.target.closest('[role="option"]'); if (!o) return;
+      e.preventDefault();
+      if (o.dataset.sku) go(o.dataset.sku); else form.submit();
+    });
+    input.addEventListener('blur', () => setTimeout(hide, 120));
+    input.addEventListener('focus', () => { if (items.length && input.value.trim().length >= 2) { list.hidden = false; input.setAttribute('aria-expanded', 'true'); } });
+  });
 })();

@@ -133,3 +133,57 @@ export async function indexTree(db: D1Database): Promise<IndexNode[]> {
     return { key: g, label: prettyGroup(g), count: familias.reduce((a, f) => a + f.count, 0), familias };
   });
 }
+
+// ---------- Catálogo completo para la portada, en el orden del índice ----------
+export type CatalogSection = {
+  key: string; label: string; anchor: string;
+  familias: { key: string; label: string; anchor: string; marcas: { key: string; label: string; anchor: string; items: CatalogItem[] }[] }[];
+};
+
+const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+export const anchorOf = (...parts: string[]) => parts.map(slug).join('--');
+
+export async function catalogSections(db: D1Database, role: Role): Promise<{ sections: CatalogSection[]; total: number }> {
+  const [tree, s, rows] = await Promise.all([
+    indexTree(db),
+    settings(db),
+    db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY sku').all<Row>(),
+  ]);
+  const list = listFor(role, s);
+  const newSince = new Date(Date.now() - Number(s.new_arrivals_days ?? 30) * 86400_000).toISOString();
+  const bucket = new Map<string, CatalogItem[]>();
+  for (const p of rows.results) {
+    if (HIDDEN_GROUPS.includes(p.grupo ?? '')) continue;
+    const k = `${groupKey(p.grupo)}|${p.familia || 'Sin clasificar'}|${p.marca || ''}`;
+    if (!bucket.has(k)) bucket.set(k, []);
+    bucket.get(k)!.push({
+      sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
+      grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
+      price: pickPrice(list, p), isNew: !p.is_baseline && p.first_seen_at > newSince, firstSeen: p.first_seen_at,
+    });
+  }
+  let total = 0;
+  const sections = tree.map((g) => ({
+    key: g.key, label: g.label, anchor: anchorOf(g.key),
+    familias: g.familias.map((f) => {
+      const marcaKeys = f.marcas.length ? f.marcas.map((m) => m.key) : [''];
+      // productos sin marca dentro de una máquina que sí tiene marcas
+      if (f.marcas.length && bucket.has(`${g.key}|${f.key}|`)) marcaKeys.push('');
+      return {
+        key: f.key, label: f.label, anchor: anchorOf(g.key, f.key),
+        marcas: marcaKeys.map((m) => {
+          const items = bucket.get(`${g.key}|${f.key}|${m}`) ?? [];
+          total += items.length;
+          return { key: m, label: m ? prettyMarca(m) : '', anchor: anchorOf(g.key, f.key, m || 'otros'), items };
+        }).filter((m) => m.items.length),
+      };
+    }).filter((f) => f.marcas.length),
+  })).filter((g) => g.familias.length);
+  return { sections, total };
+}
+
+// Sugerencias del buscador: código que empieza con lo escrito, o descripción que contiene todas las palabras
+export async function suggestProducts(db: D1Database, q: string) {
+  const r = await searchProducts(db, 'guest', { q, limit: 8 });
+  return { total: r.total, items: r.items.map((i) => ({ sku: i.sku, pieza: i.pieza, comp: [i.compatibilidad, i.medida].filter(Boolean).join(' · '), img: i.images[0] ?? null })) };
+}

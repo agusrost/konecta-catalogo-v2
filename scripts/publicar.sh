@@ -53,6 +53,11 @@ if [ -z "$SUB" ]; then
 fi
 
 paso "Migraciones de la base (solo agregan)" npx wrangler d1 migrations apply DB --remote
+for f in seed/flyers/*.webp; do
+  paso "Subir flyer inicial $(basename "$f")" npx wrangler r2 object put "konecta-catalogo-archivos/flyers/inicial/$(basename "$f")" \
+    --file "$f" --content-type image/webp --remote
+done
+
 paso "Publicar el Worker" npx wrangler deploy
 URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/paso.log | head -1)
 

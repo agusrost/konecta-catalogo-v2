@@ -13,9 +13,9 @@ import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './ro
 import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
 import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
-import { familias, indexTree, searchProducts } from './lib/catalog';
+import { catalogSections, familias, indexTree, searchProducts, suggestProducts } from './lib/catalog';
 import { roleFromProfile } from './lib/prices';
-import { HomeView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
+import { CatalogHome, IndexPage, LoginView, SearchView, SitePage } from './views/site';
 
 const app = new Hono<Env>();
 
@@ -258,20 +258,23 @@ app.get('/api/products', async (c) => {
 
 app.get('/', async (c) => {
   const role = c.get('role');
-  const [content, nuevos, fams] = await Promise.all([
-    homeContent(c.env.DB),
-    searchProducts(c.env.DB, role, { onlyNew: true, limit: 8 }),
-    familias(c.env.DB),
-  ]);
-  const total = (await c.env.DB.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1').first<{ n: number }>())?.n ?? 0;
+  const [content, cat] = await Promise.all([homeContent(c.env.DB), catalogSections(c.env.DB, role)]);
   c.header('Cache-Control', 'private, no-cache');
   return c.html(
     <SitePage title="Konecta Repuestos · Catálogo de repuestos para motosierras, desmalezadoras y más"
       description="Catálogo de repuestos para motosierras, desmalezadoras, grupos electrógenos, compresores, hidrolavadoras y motobombas."
-      role={role} notices={content.avisos} scripts={['/js/home.js']}>
-      <HomeView role={role} flyers={content.flyers} nuevos={nuevos.items} familias={fams} total={total} />
+      role={role} notices={content.avisos} scripts={['/js/catalogo.js']}>
+      <CatalogHome role={role} sections={cat.sections} total={cat.total} flyers={content.flyers} />
     </SitePage>
   );
+});
+
+// Sugerencias del buscador (sin precios)
+app.get('/api/sugerencias', async (c) => {
+  const q = (c.req.query('q') ?? '').trim().slice(0, 60);
+  if (q.length < 2) return c.json({ total: 0, items: [] });
+  c.header('Cache-Control', 'public, max-age=60');
+  return c.json(await suggestProducts(c.env.DB, q));
 });
 
 app.get('/indice', async (c) => {
