@@ -6,7 +6,7 @@ import { nowIso, type Bindings } from './types';
 export type ApiProduct = {
   sku: string; description: string; pieza: string; compatibilidad: string; medida: string;
   grupo: string; familia: string; marca: string;
-  price_list_1: number; price_list_2: number;
+  price_list_1: number; price_list_2: number; price_list_4: number;
   stock: number; field_b: number; images: string[];
 };
 
@@ -40,7 +40,7 @@ export function parseApi(raw: string): { products: ApiProduct[]; rejected: strin
     }
     products.push({
       sku, description, pieza, compatibilidad, medida, grupo, familia, marca,
-      price_list_1: prices[0], price_list_2: prices[1], stock, field_b: fieldB, images,
+      price_list_1: prices[0], price_list_2: prices[1], price_list_4: prices[3], stock, field_b: fieldB, images,
     });
   }
   return { products, rejected };
@@ -48,7 +48,7 @@ export function parseApi(raw: string): { products: ApiProduct[]; rejected: strin
 
 type Existing = {
   sku: string; description: string; grupo: string; familia: string; marca: string;
-  price_list_1: number; price_list_2: number; stock: number; images: string; active: number;
+  price_list_1: number; price_list_2: number; price_list_4: number | null; stock: number; images: string; active: number;
 };
 
 const chunk = <T,>(arr: T[], n: number) =>
@@ -70,14 +70,14 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
     if (products.length < 100) throw new Error(`La API devolvió solo ${products.length} productos; sincronización cancelada`);
 
     const { results: existingRows } = await db.prepare(
-      'SELECT sku, description, grupo, familia, marca, price_list_1, price_list_2, stock, images, active FROM products'
+      'SELECT sku, description, grupo, familia, marca, price_list_1, price_list_2, price_list_4, stock, images, active FROM products'
     ).all<Existing>();
     const existing = new Map(existingRows.map((r) => [r.sku, r]));
     const isFirstLoad = existing.size === 0;
     const now = nowIso();
 
     const upserts: Record<string, unknown>[] = [];
-    const events: { sku: string; kind: string; detail: string; old_p1?: number; new_p1?: number; old_p2?: number; new_p2?: number }[] = [];
+    const events: { sku: string; kind: string; detail: string; old_p1?: number; new_p1?: number; old_p2?: number; new_p2?: number; old_p4?: number; new_p4?: number }[] = [];
     const seen = new Set<string>();
 
     for (const p of products) {
@@ -93,17 +93,20 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
       const changed: string[] = [];
       if (old.description !== p.description) changed.push('descripción');
       if (old.grupo !== p.grupo || old.familia !== p.familia || old.marca !== p.marca) changed.push('categoría');
-      if (old.price_list_1 !== p.price_list_1 || old.price_list_2 !== p.price_list_2) changed.push('precio');
+      // La lista 4 se empezó a guardar después: el primer dato se completa sin registrar un cambio
+      const p4Fill = old.price_list_4 == null;
+      if (old.price_list_1 !== p.price_list_1 || old.price_list_2 !== p.price_list_2 || (!p4Fill && old.price_list_4 !== p.price_list_4)) changed.push('precio');
       if (old.images !== imgs) changed.push('fotos');
       const restock = (old.stock ?? 0) <= 0 && p.stock > 0;
       const reactivated = old.active === 0;
-      if (changed.length || restock || reactivated || old.stock !== p.stock) upserts.push(row);
+      if (changed.length || restock || reactivated || p4Fill || old.stock !== p.stock) upserts.push(row);
       if (reactivated) events.push({ sku: p.sku, kind: 'reposicion', detail: 'volvió a aparecer en la API' });
       else if (restock) events.push({ sku: p.sku, kind: 'reposicion', detail: 'volvió a tener stock' });
       if (changed.length) {
         const priceChanged = changed.includes('precio');
         events.push({ sku: p.sku, kind: 'actualizacion', detail: changed.join(', '),
-          ...(priceChanged ? { old_p1: old.price_list_1, new_p1: p.price_list_1, old_p2: old.price_list_2, new_p2: p.price_list_2 } : {}) });
+          ...(priceChanged ? { old_p1: old.price_list_1, new_p1: p.price_list_1, old_p2: old.price_list_2, new_p2: p.price_list_2,
+              ...(p4Fill ? {} : { old_p4: old.price_list_4 ?? undefined, new_p4: p.price_list_4 }) } : {}) });
       }
     }
 
@@ -115,16 +118,16 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
     for (const part of chunk(upserts, 150)) {
       stmts.push(db.prepare(`
         INSERT INTO products (sku, sku_norm, description, pieza, compatibilidad, medida, grupo, familia, marca,
-          price_list_1, price_list_2, stock, field_b, images, active, first_seen_at, updated_at, is_baseline)
+          price_list_1, price_list_2, price_list_4, stock, field_b, images, active, first_seen_at, updated_at, is_baseline)
         SELECT j->>'sku', j->>'sku_norm', j->>'description', j->>'pieza', j->>'compatibilidad', j->>'medida',
-          j->>'grupo', j->>'familia', j->>'marca', j->>'price_list_1', j->>'price_list_2', j->>'stock', j->>'field_b',
+          j->>'grupo', j->>'familia', j->>'marca', j->>'price_list_1', j->>'price_list_2', j->>'price_list_4', j->>'stock', j->>'field_b',
           j->>'images', 1, ?1, ?1, ?2
         FROM (SELECT value AS j FROM json_each(?3)) WHERE true
         ON CONFLICT(sku) DO UPDATE SET
           sku_norm = excluded.sku_norm, description = excluded.description, pieza = excluded.pieza,
           compatibilidad = excluded.compatibilidad, medida = excluded.medida, grupo = excluded.grupo,
           familia = excluded.familia, marca = excluded.marca, price_list_1 = excluded.price_list_1,
-          price_list_2 = excluded.price_list_2, stock = excluded.stock, field_b = excluded.field_b,
+          price_list_2 = excluded.price_list_2, price_list_4 = excluded.price_list_4, stock = excluded.stock, field_b = excluded.field_b,
           images = excluded.images, active = 1, updated_at = excluded.updated_at`
       ).bind(now, isFirstLoad ? 1 : 0, JSON.stringify(part)));
     }
@@ -135,8 +138,8 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
     }
     for (const part of chunk(events, 300)) {
       stmts.push(db.prepare(`
-        INSERT INTO product_events (sku, kind, detail, created_at, sync_id, old_p1, new_p1, old_p2, new_p2)
-        SELECT j->>'sku', j->>'kind', j->>'detail', ?1, ?2, j->>'old_p1', j->>'new_p1', j->>'old_p2', j->>'new_p2'
+        INSERT INTO product_events (sku, kind, detail, created_at, sync_id, old_p1, new_p1, old_p2, new_p2, old_p4, new_p4)
+        SELECT j->>'sku', j->>'kind', j->>'detail', ?1, ?2, j->>'old_p1', j->>'new_p1', j->>'old_p2', j->>'new_p2', j->>'old_p4', j->>'new_p4'
         FROM (SELECT value AS j FROM json_each(?3))`
       ).bind(now, syncId, JSON.stringify(part)));
     }

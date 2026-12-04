@@ -102,13 +102,13 @@ usersAdmin.post('/nuevo', async (c) => {
   const username = str(b.username), password = String(b.password ?? '');
   if (!username || !password || !str(b.full_name) || !str(b.email))
     return c.html(<UserForm vendedores={vs} error="Completá usuario, contraseña, nombre y email." />, 400);
-  const exists = await c.env.DB.prepare('SELECT id FROM users WHERE username = ?').bind(username).first();
+  const exists = await c.env.DB.prepare('SELECT id FROM users WHERE lower(trim(username)) = lower(?)').bind(username.trim()).first();
   if (exists) return c.html(<UserForm vendedores={vs} error="Ese nombre de usuario ya existe." />, 409);
   const r = await c.env.DB.prepare(`
     INSERT INTO users (username, email, password_hash, profile_type, is_active, is_approved, status, full_name, phone, company,
       direccion, localidad, provincia, codigo_postal, client_code, vendedor, created_at, reviewed_at)
     VALUES (?, ?, ?, ?, 1, 1, 'aprobado', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) RETURNING id`).bind(
-    username, str(b.email), await hashPassword(password), b.tipo === 'distributor' ? 'distributor' : 'client',
+    username, str(b.email), await hashPassword(password), (b.tipo === 'distributor' || b.tipo === 'special' ? String(b.tipo) : 'client'),
     str(b.full_name), opt(b.phone), opt(b.company), opt(b.direccion), opt(b.localidad), opt(b.provincia),
     opt(b.codigo_postal), opt(b.client_code), opt(b.vendedor), nowIso(), nowIso()).first<{ id: number }>();
   await logAction(c, 'crear', r?.id ?? null, username);
@@ -127,7 +127,9 @@ usersAdmin.post('/:id{[0-9]+}', async (c) => {
   const u = await c.env.DB.prepare('SELECT * FROM users WHERE id = ?').bind(id).first<UserRow>();
   if (!u) return c.notFound();
   const username = str(b.username);
-  const dup = await c.env.DB.prepare('SELECT id FROM users WHERE username = ? AND id != ?').bind(username, id).first();
+  // Solo se controla si cambió el nombre: hay cuentas del sitio anterior con nombres repetidos
+  const renamed = username.trim().toLowerCase() !== u.username.trim().toLowerCase();
+  const dup = renamed && await c.env.DB.prepare('SELECT id FROM users WHERE lower(trim(username)) = lower(?) AND id != ?').bind(username.trim(), id).first();
   if (!username || dup) return c.html(<UserForm user={u} vendedores={await vendedores(c.env.DB)} error="Usuario vacío o ya usado por otra cuenta." />, 400);
   const activo = b.activo === '1';
   const stmts = [c.env.DB.prepare(`
@@ -135,7 +137,7 @@ usersAdmin.post('/:id{[0-9]+}', async (c) => {
       full_name = ?, phone = ?, company = ?, client_code = ?, vendedor = ?, direccion = ?, localidad = ?,
       provincia = ?, codigo_postal = ?, temporary_access = CASE WHEN ? THEN 0 ELSE temporary_access END
     WHERE id = ?`).bind(
-    username, opt(b.email), b.tipo === 'distributor' ? 'distributor' : 'client', activo ? 1 : 0, activo ? 1 : 0,
+    username, opt(b.email), (b.tipo === 'distributor' || b.tipo === 'special' ? String(b.tipo) : 'client'), activo ? 1 : 0, activo ? 1 : 0,
     activo ? 'aprobado' : u.status === 'aprobado' ? 'rechazado' : u.status,
     opt(b.full_name), opt(b.phone), opt(b.company), opt(b.client_code), opt(b.vendedor), opt(b.direccion),
     opt(b.localidad), opt(b.provincia), opt(b.codigo_postal), activo ? 1 : 0, id)];
@@ -179,8 +181,10 @@ registro.post('/', async (c) => {
   if ((recent?.n ?? 0) >= 5) return fail('Demasiadas solicitudes desde esta conexión. Probá más tarde.');
   await db.prepare("INSERT INTO login_attempts (scope, ip, created_at) VALUES ('registro', ?, ?)").bind(clientIp(c), nowIso()).run();
 
-  const existing = await db.prepare('SELECT id, status, is_active FROM users WHERE username = ?')
-    .bind(username).first<{ id: number; status: string; is_active: number }>();
+  // Si hay varias cuentas con ese nombre (sitio anterior), alcanza con que una esté activa para rechazarlo
+  const existing = await db.prepare(`SELECT id, status, is_active FROM users WHERE lower(trim(username)) = lower(?)
+    ORDER BY (is_active = 1 AND status != 'rechazado') DESC, id LIMIT 1`)
+    .bind(username.trim()).first<{ id: number; status: string; is_active: number }>();
   const hash = await hashPassword(password);
   const fields = [email, str(b.full_name), opt(b.phone), opt(b.company), str(b.direccion), str(b.localidad),
     str(b.provincia), opt(b.codigo_postal), opt(b.numero_cliente), opt(b.numero_cliente), str(b.vendedor)];

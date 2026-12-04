@@ -1,3 +1,4 @@
+import { listName, roleLabel } from '../lib/prices';
 import type { Child } from 'hono/jsx';
 import type { CatalogItem } from '../lib/catalog';
 import { prettyFamilia, prettyGroup, prettyMarca, type IndexNode } from '../lib/catalog';
@@ -45,7 +46,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
           {p.role === 'guest'
             ? <div style="display:flex;gap:8px"><a class="btn btn--ghost" href="/registro">Registrarse</a><a class="btn" href="/ingresar">Ingresar</a></div>
             : <form method="post" action="/salir" style="margin:0;display:flex;gap:12px;align-items:center">
-                <span class="user-chip">{p.role === 'distributor' ? 'Distribuidor' : 'Cliente'}</span>
+                <span class="user-chip">{roleLabel(p.role)}</span>
                 <button class="btn btn--ghost" type="submit">Salir</button>
               </form>}
         </div>

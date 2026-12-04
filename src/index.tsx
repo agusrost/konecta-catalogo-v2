@@ -14,6 +14,7 @@ import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
 import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
 import { familias, indexTree, searchProducts } from './lib/catalog';
+import { roleFromProfile } from './lib/prices';
 import { HomeView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
 
 const app = new Hono<Env>();
@@ -40,7 +41,7 @@ app.use('*', async (c, next) => {
       'SELECT profile_type FROM users WHERE id = ? AND is_active = 1 AND is_approved = 1'
     ).bind(s.user_id).first<{ profile_type: string }>();
     if (u) {
-      c.set('role', u.profile_type === 'distributor' ? 'distributor' : 'client');
+      c.set('role', roleFromProfile(u.profile_type));
       c.set('userId', s.user_id);
     }
   }
@@ -178,24 +179,31 @@ type LoginResult = { ok: true; role: Role } | { ok: false; status: 401 | 403 | 4
 
 async function loginUser(c: Context<Env>, username: string, password: string): Promise<LoginResult> {
   if (await isLockedOut(c, 'user')) return { ok: false, status: 429, error: 'Demasiados intentos. Probá en 15 minutos.' };
-  const u = await c.env.DB.prepare(
-    'SELECT id, password_hash, is_active, is_approved, profile_type FROM users WHERE username = ?1 OR email = ?1'
-  ).bind(username.trim()).first<{ id: number; password_hash: string; is_active: number; is_approved: number; profile_type: string }>();
-  if (u) {
-    await expireTemporary(c.env.DB, u.id);
-    const fresh = await c.env.DB.prepare('SELECT is_approved FROM users WHERE id = ?').bind(u.id).first<{ is_approved: number }>();
-    u.is_approved = fresh?.is_approved ?? 0;
+  // En el sitio anterior hay nombres repetidos (mayúsculas o espacio final) de cuentas distintas:
+  // como allá, se prueba la contraseña contra cada coincidencia por usuario o email.
+  const input = username.trim();
+  const { results: candidates } = await c.env.DB.prepare(`
+    SELECT id, username, password_hash, is_active, is_approved, profile_type FROM users
+    WHERE lower(trim(username)) = lower(?1) OR lower(trim(email)) = lower(?1)
+    ORDER BY is_active DESC, is_approved DESC, (username = ?1) DESC, id LIMIT 10`
+  ).bind(input).all<{ id: number; username: string; password_hash: string; is_active: number; is_approved: number; profile_type: string }>();
+  let u: (typeof candidates)[number] | undefined;
+  for (const cand of candidates) {
+    if (await verifyPassword(password, cand.password_hash)) { u = cand; break; }
   }
   // Hash de relleno para que el tiempo de respuesta no revele si el usuario existe
-  const ok = await verifyPassword(password, u?.password_hash ?? 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
-  if (!u || !ok || !u.is_active) {
+  if (!candidates.length) await verifyPassword(password, 'pbkdf2$100000$AAAAAAAAAAAAAAAAAAAAAA==$AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=');
+  if (!u || !u.is_active) {
     await recordFailure(c, 'user');
     return { ok: false, status: 401, error: 'Los datos ingresados son incorrectos' };
   }
+  await expireTemporary(c.env.DB, u.id);
+  const fresh = await c.env.DB.prepare('SELECT is_approved FROM users WHERE id = ?').bind(u.id).first<{ is_approved: number }>();
+  u.is_approved = fresh?.is_approved ?? 0;
   if (!u.is_approved) return { ok: false, status: 403, error: 'Tu cuenta está pendiente de aprobación' };
   await clearFailures(c, 'user');
   await createSession(c, 'user', u.id);
-  return { ok: true, role: u.profile_type === 'distributor' ? 'distributor' : 'client' };
+  return { ok: true, role: roleFromProfile(u.profile_type) };
 }
 
 app.post('/api/auth/login', async (c) => {

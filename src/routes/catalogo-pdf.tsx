@@ -5,6 +5,7 @@
  *  - el índice del principio lleva los números de página reales y es clickeable en el PDF;
  *  - cada hoja tiene la marca de agua de Konecta de fondo. */
 import { Hono } from 'hono';
+import { listFor, listName as listNameOf, pickPrice } from '../lib/prices';
 import { groupKey, groupRaw, indexTree, prettyFamilia, prettyGroup, prettyMarca } from '../lib/catalog';
 import type { Env, Role } from '../lib/types';
 
@@ -16,7 +17,7 @@ const money = (n: number) => '$ ' + n.toLocaleString('es-AR', { minimumFractionD
 const today = () => new Date().toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' });
 const cleanDesc = (s: string) => s.split('|').map((x) => x.trim()).filter(Boolean);
 
-type Row = { sku: string; description: string; grupo: string; familia: string; marca: string; price_list_1: number; price_list_2: number; images: string };
+type Row = { sku: string; description: string; grupo: string; familia: string; marca: string; price_list_1: number; price_list_2: number; price_list_4: number | null; images: string };
 type Section = { id: string; grupo: string; familia: string; items: Row[]; firstPage: number };
 
 const CSS = `
@@ -72,8 +73,8 @@ catalogoPdf.get('/', async (c) => {
   const familiaSel = c.req.query('familia') || '';
 
   const settings = Object.fromEntries((await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]));
-  const listKey = role === 'distributor' ? settings.price_list_distributor : settings.price_list_client;
-  const listName = role === 'distributor' ? 'Distribuidores' : 'Clientes';
+  const list = listFor(role, settings);
+  const listName = listNameOf(role);
   const withPrice = role !== 'guest';
 
   // Secciones en el orden del índice (Grupo › Máquina); dentro, por marca y código
@@ -81,7 +82,7 @@ catalogoPdf.get('/', async (c) => {
   const where = ['active = 1']; const binds: unknown[] = [];
   if (grupoSel) { const raws = groupRaw(grupoSel); where.push(`grupo IN (${raws.map(() => '?').join(',')})`); binds.push(...raws); }
   if (familiaSel) { where.push('familia = ?'); binds.push(familiaSel); }
-  const { results } = await db.prepare(`SELECT sku, description, grupo, familia, marca, price_list_1, price_list_2, images FROM products WHERE ${where.join(' AND ')} ORDER BY marca, sku`)
+  const { results } = await db.prepare(`SELECT sku, description, grupo, familia, marca, price_list_1, price_list_2, price_list_4, images FROM products WHERE ${where.join(' AND ')} ORDER BY marca, sku`)
     .bind(...binds).all<Row>();
   const bucket = new Map<string, Row[]>();
   for (const r of results) {
@@ -140,7 +141,7 @@ catalogoPdf.get('/', async (c) => {
       const cards = s.items.slice(p * PER_PAGE, (p + 1) * PER_PAGE).map((r) => {
         const img = (JSON.parse(r.images || '[]') as string[])[0];
         const [pieza = r.sku, ...rest] = cleanDesc(r.description);
-        const price = withPrice ? (listKey === '2' ? r.price_list_2 : r.price_list_1) : null;
+        const price = withPrice ? pickPrice(list, r) : null;
         return `<div class="card"><div class="img">${img ? `<img src="${esc(img)}" alt="" loading="eager" decoding="async">` : '<span>Sin foto</span>'}</div>
           <div class="tx"><span class="sku">${esc(r.sku)}</span><span class="nm">${esc(pieza)}</span>
           <span class="cp">${esc(rest.join(' · '))}</span>${price ? `<span class="pr">${money(price)}</span>` : ''}</div></div>`;

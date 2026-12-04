@@ -108,8 +108,9 @@ export const UserForm = (p: { user?: UserRow; vendedores: string[]; error?: stri
           <Field name="password" label={isNew ? 'Contraseña' : 'Nueva contraseña (dejar vacío para no cambiarla)'} type="password" required={isNew} />
           <div><label for="tipo">Tipo</label>
             <select id="tipo" name="tipo">
-              <option value="client" selected={u?.profile_type !== 'distributor'}>Cliente (lista Clientes)</option>
+              <option value="client" selected={u?.profile_type !== 'distributor' && u?.profile_type !== 'special'}>Cliente (lista Clientes)</option>
               <option value="distributor" selected={u?.profile_type === 'distributor'}>Distribuidor (lista Distri)</option>
+              <option value="special" selected={u?.profile_type === 'special'}>Especial (lista 4)</option>
             </select></div>
           {!isNew && <div><label for="activo">Estado</label>
             <select id="activo" name="activo">

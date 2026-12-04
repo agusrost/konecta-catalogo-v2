@@ -1,3 +1,4 @@
+import { listName, roleLabel } from '../lib/prices';
 import { Shell, fmt } from './config';
 import type { Role } from '../lib/types';
 
@@ -91,7 +92,7 @@ export const AvisosList = (p: { items: (NoticeRow & { allowed: boolean })[]; cat
       <div class="card" style="padding:18px 20px;margin:0 0 20px;flex-direction:row;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px">
         <div>
           <b>Listados para descargar</b>
-          <div class="card__comp">Se generan al momento con los precios vigentes{p.role === 'guest' ? '. Ingresá para descargarlos con precios.' : ` de tu lista (${p.role === 'distributor' ? 'Distribuidores' : 'Clientes'}).`}</div>
+          <div class="card__comp">Se generan al momento con los precios vigentes{p.role === 'guest' ? '. Ingresá para descargarlos con precios.' : ` de tu lista (${listName(p.role)}).`}</div>
         </div>
         <div style="display:flex;gap:8px;flex-wrap:wrap">
           <a class="btn btn--ghost" href="/descargas/catalogo.xlsx">{p.role === 'guest' ? 'Listado de productos (Excel)' : 'Lista de precios (Excel)'}</a>

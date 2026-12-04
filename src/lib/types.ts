@@ -7,7 +7,7 @@ export type Bindings = {
   PRODUCTS_API_URL: string;
 };
 
-export type Role = 'guest' | 'client' | 'distributor';
+export type Role = 'guest' | 'client' | 'distributor' | 'special';
 
 export type Variables = {
   role: Role;

@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { prettyFamilia } from '../lib/catalog';
+import { listFor, listName, pickPrice } from '../lib/prices';
 import type { Env, Role } from '../lib/types';
 import { buildXlsx, xlsxResponse, type Column } from '../lib/xlsx';
 
@@ -12,11 +13,9 @@ const cleanDesc = (d: string) => d.split('|').map((s) => s.trim()).filter(Boolea
 const pretty = (s: string) => s.replace(/^\d+\s*-\s*/, '').trim();
 
 async function priceKey(db: D1Database, role: Role) {
-  const key = role === 'distributor' ? 'price_list_distributor' : 'price_list_client';
-  const r = await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>();
-  return r?.value === '2' ? 2 : 1;
+  const { results } = await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>();
+  return listFor(role, Object.fromEntries(results.map((r) => [r.key, r.value]))) ?? 1;
 }
-const listName = (role: Role) => (role === 'distributor' ? 'Distribuidores' : 'Clientes');
 
 async function lastSync(db: D1Database) {
   const r = await db.prepare("SELECT finished_at FROM sync_runs WHERE status = 'ok' ORDER BY id DESC LIMIT 1").first<{ finished_at: string }>();
@@ -28,8 +27,8 @@ descargas.get('/catalogo.xlsx', async (c) => {
   const role = c.get('role');
   const db = c.env.DB;
   const [{ results }, list, sync] = await Promise.all([
-    db.prepare("SELECT sku, description, grupo, familia, price_list_1, price_list_2 FROM products WHERE active = 1 ORDER BY familia = '', familia, sku")
-      .all<{ sku: string; description: string; grupo: string; familia: string; price_list_1: number; price_list_2: number }>(),
+    db.prepare("SELECT sku, description, grupo, familia, price_list_1, price_list_2, price_list_4 FROM products WHERE active = 1 ORDER BY familia = '', familia, sku")
+      .all<{ sku: string; description: string; grupo: string; familia: string; price_list_1: number; price_list_2: number; price_list_4: number | null }>(),
     priceKey(db, role),
     lastSync(db),
   ]);
@@ -43,7 +42,7 @@ descargas.get('/catalogo.xlsx', async (c) => {
   ];
   const rows = results.map((p) => [
     p.sku, cleanDesc(p.description), p.familia ? prettyFamilia(p.familia) : '', pretty(p.grupo ?? ''),
-    ...(withPrice ? [list === 2 ? p.price_list_2 : p.price_list_1] : []),
+    ...(withPrice ? [pickPrice(list, p)] : []),
   ]);
   const data = buildXlsx([{
     name: 'Productos',
@@ -64,15 +63,16 @@ descargas.get('/cambios-de-precios.xlsx', async (c) => {
   const since = new Date(Date.now() - dias * 86400_000).toISOString();
   const list = await priceKey(c.env.DB, role);
   const { results } = await c.env.DB.prepare(`
-    SELECT e.sku, e.created_at, e.old_p1, e.new_p1, e.old_p2, e.new_p2, p.description, p.familia
+    SELECT e.sku, e.created_at, e.old_p1, e.new_p1, e.old_p2, e.new_p2, e.old_p4, e.new_p4, p.description, p.familia
     FROM product_events e JOIN products p ON p.sku = e.sku
     WHERE e.kind = 'actualizacion' AND e.new_p1 IS NOT NULL AND e.created_at > ? AND p.active = 1
-    ORDER BY e.id`).bind(since).all<{ sku: string; created_at: string; old_p1: number; new_p1: number; old_p2: number; new_p2: number; description: string; familia: string }>();
+    ORDER BY e.id`).bind(since).all<{ sku: string; created_at: string; old_p1: number; new_p1: number; old_p2: number; new_p2: number; old_p4: number | null; new_p4: number | null; description: string; familia: string }>();
 
   // Si un producto cambió varias veces en el período: primer precio anterior y último precio nuevo
   const bySku = new Map<string, { sku: string; desc: string; fam: string; old: number; new: number; date: string }>();
   for (const r of results) {
-    const o = list === 2 ? r.old_p2 : r.old_p1, n = list === 2 ? r.new_p2 : r.new_p1;
+    const o = list === 4 ? r.old_p4 : list === 2 ? r.old_p2 : r.old_p1, n = list === 4 ? r.new_p4 : list === 2 ? r.new_p2 : r.new_p1;
+    if (o == null || n == null) continue;
     const prev = bySku.get(r.sku);
     if (prev) { prev.new = n; prev.date = r.created_at; }
     else bySku.set(r.sku, { sku: r.sku, desc: cleanDesc(r.description), fam: r.familia ? prettyFamilia(r.familia) : '', old: o, new: n, date: r.created_at });

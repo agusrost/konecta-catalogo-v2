@@ -1,5 +1,6 @@
 import { normSku } from './sync';
 import type { Role } from './types';
+import { listFor, pickPrice } from './prices';
 
 export type CatalogItem = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
@@ -8,7 +9,7 @@ export type CatalogItem = {
 
 type Row = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
-  price_list_1: number; price_list_2: number; images: string; first_seen_at: string; is_baseline: number;
+  price_list_1: number; price_list_2: number; price_list_4: number | null; images: string; first_seen_at: string; is_baseline: number;
 };
 
 async function settings(db: D1Database) {
@@ -52,11 +53,11 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
       .bind(...binds, ...orderBinds, limit, (page - 1) * limit).all<Row>(),
     db.prepare(`SELECT COUNT(*) AS n FROM products WHERE ${sqlWhere}`).bind(...binds).first<{ n: number }>(),
   ]);
-  const listKey = role === 'distributor' ? s.price_list_distributor : s.price_list_client;
+  const list = listFor(role, s);
   const items: CatalogItem[] = rows.results.map((p) => ({
     sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
     grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
-    price: role === 'guest' ? null : listKey === '2' ? p.price_list_2 : p.price_list_1,
+    price: pickPrice(list, p),
     isNew: !p.is_baseline && p.first_seen_at > newSince,
     firstSeen: p.first_seen_at,
   }));
