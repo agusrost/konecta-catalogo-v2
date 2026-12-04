@@ -38,6 +38,20 @@ if ! grep -q "konecta-catalogo-archivos" /tmp/r2.txt; then
   echo "::notice::Bucket R2 creado"
 fi
 
+# Subdominio *.workers.dev para la dirección de prueba (se registra una sola vez)
+API="https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/subdomain"
+SUB=$(curl -s -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" "$API" | jq -r '.result.subdomain // empty')
+if [ -z "$SUB" ]; then
+  for nombre in konecta konecta-repuestos konecta-ar catalogo-konecta; do
+    R=$(curl -s -X PUT -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H "Content-Type: application/json" \
+      --data "{\"subdomain\":\"$nombre\"}" "$API")
+    if [ "$(echo "$R" | jq -r '.success')" = "true" ]; then SUB=$nombre; echo "::notice::Subdominio registrado: $nombre.workers.dev"; break; fi
+    echo "No se pudo usar $nombre: $(echo "$R" | jq -c '.errors')"
+  done
+  [ -n "$SUB" ] || { echo "::error title=Subdominio workers.dev::No se pudo registrar. Último error: $(echo "$R" | jq -c '.errors')"; exit 1; }
+  sleep 5
+fi
+
 paso "Migraciones de la base (solo agregan)" npx wrangler d1 migrations apply DB --remote
 paso "Publicar el Worker" npx wrangler deploy
 URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/paso.log | head -1)
