@@ -1,23 +1,24 @@
 // Portada: ventana emergente de flyers + índice navegable del catálogo
 (() => {
-  // ---------- Ventana emergente de flyers (una vez por visita) ----------
+  // ---------- Ventana emergente con el carrusel de flyers (una vez por visita) ----------
+  // El carrusel y el visor ampliado los maneja home.js; acá solo se abre, se cierra
+  // y se actualiza el botón "Ver en el catálogo" según el flyer del centro.
   const promo = document.getElementById('promo');
   if (promo) {
-    const slides = [...promo.querySelectorAll('.promo__slide')];
-    const dots = [...promo.querySelectorAll('.promo__dots button')];
     const cta = promo.querySelector('.promo__cta');
-    let i = 0, timer = null;
-    const show = (n) => {
-      i = (n + slides.length) % slides.length;
-      slides.forEach((s, k) => { s.hidden = k !== i; });
-      dots.forEach((d, k) => d.setAttribute('aria-current', k === i ? 'true' : 'false'));
-      const codes = slides[i].dataset.codes;
-      cta.hidden = !codes;
-      if (codes) cta.href = '/buscar?codigos=' + encodeURIComponent(codes);
+    const viewerOpen = () => document.getElementById('viewer')?.classList.contains('open');
+    const syncCta = () => {
+      const center = promo.querySelector('.fly[data-pos="0"]');
+      const codes = (center?.dataset.codes || '').split(',').map((x) => x.trim()).filter(Boolean);
+      cta.hidden = !codes.length;
+      if (codes.length) {
+        cta.href = '/buscar?codigos=' + encodeURIComponent(codes.join(','));
+        cta.textContent = codes.length === 1 ? `Ver ${codes[0]} en el catálogo` : `Ver los ${codes.length} productos`;
+      }
     };
-    const auto = () => { clearInterval(timer); timer = setInterval(() => show(i + 1), 6000); };
+    new MutationObserver(syncCta).observe(promo, { subtree: true, attributes: true, attributeFilter: ['data-pos'] });
     const close = () => {
-      promo.hidden = true; clearInterval(timer);
+      promo.hidden = true;
       document.documentElement.style.overflow = '';
       try { sessionStorage.setItem('k_promo', '1'); } catch {}
     };
@@ -26,30 +27,13 @@
     // No se abre si se entra a una sección puntual (#ancla) o ya se vio en esta visita
     if (!seen && !location.hash) {
       promo.hidden = false; document.documentElement.style.overflow = 'hidden';
-      show(0); if (slides.length > 1) auto();
-      promo.querySelector('.promo__close').focus();
+      syncCta();
     }
     promo.querySelector('.promo__close').addEventListener('click', close);
     promo.querySelector('.promo__skip').addEventListener('click', close);
-    promo.addEventListener('click', (e) => { if (e.target === promo) close(); });
-    promo.querySelector('.promo__prev')?.addEventListener('click', () => { show(i - 1); auto(); });
-    promo.querySelector('.promo__next')?.addEventListener('click', () => { show(i + 1); auto(); });
-    dots.forEach((d, k) => d.addEventListener('click', () => { show(k); auto(); }));
+    promo.addEventListener('click', (e) => { if (e.target === promo || e.target.classList.contains('showcase') || e.target.classList.contains('wrap')) close(); });
     cta.addEventListener('click', () => { try { sessionStorage.setItem('k_promo', '1'); } catch {} });
-    document.addEventListener('keydown', (e) => {
-      if (promo.hidden) return;
-      if (e.key === 'Escape') close();
-      if (e.key === 'ArrowRight') { show(i + 1); auto(); }
-      if (e.key === 'ArrowLeft') { show(i - 1); auto(); }
-    });
-    // Deslizar con el dedo en el celular
-    let x0 = null;
-    promo.addEventListener('touchstart', (e) => { x0 = e.touches[0].clientX; }, { passive: true });
-    promo.addEventListener('touchend', (e) => {
-      if (x0 === null) return;
-      const dx = e.changedTouches[0].clientX - x0; x0 = null;
-      if (Math.abs(dx) > 40) { show(i + (dx < 0 ? 1 : -1)); auto(); }
-    });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !promo.hidden && !viewerOpen()) close(); });
   }
 
   // ---------- Índice ----------

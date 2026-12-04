@@ -201,27 +201,14 @@ export const CatalogHome = (p: { role: Role; sections: CatalogSection[]; total: 
   );
 };
 
-// Ventana emergente con los flyers, al entrar a la portada (una vez por visita)
+// Ventana emergente con el carrusel de flyers, al entrar a la portada (una vez por visita)
 export const FlyerPopup = (p: { flyers: FlyerItem[] }) => (
   <div class="promo" id="promo" role="dialog" aria-modal="true" aria-label="Novedades" hidden>
-    <div class="promo__box">
-      <button class="promo__close" type="button" aria-label="Cerrar">{Icon.close}</button>
-      <div class="promo__stage">
-        {p.flyers.map((f, i) => (
-          <figure class="promo__slide" data-codes={f.codes ?? ''} hidden={i !== 0}>
-            <img src={`/media/${f.image_key}`} alt={f.title} loading={i === 0 ? 'eager' : 'lazy'} />
-          </figure>
-        ))}
-        {p.flyers.length > 1 && <>
-          <button class="promo__nav promo__prev" type="button" aria-label="Anterior">{Icon.prev}</button>
-          <button class="promo__nav promo__next" type="button" aria-label="Siguiente">{Icon.next}</button>
-        </>}
-      </div>
-      <div class="promo__foot">
-        {p.flyers.length > 1 && <div class="promo__dots">{p.flyers.map((_, i) => <button type="button" aria-label={`Flyer ${i + 1}`} aria-current={i === 0 ? 'true' : 'false'}></button>)}</div>}
-        <a class="btn promo__cta" href="/buscar" hidden>Ver en el catálogo</a>
-        <button class="btn btn--ghost promo__skip" type="button">Ir al catálogo</button>
-      </div>
+    <button class="promo__close" type="button" aria-label="Cerrar">{Icon.close}</button>
+    <Showcase flyers={p.flyers} />
+    <div class="promo__foot">
+      <a class="btn promo__cta" href="/buscar" hidden>Ver en el catálogo</a>
+      <button class="btn btn--ghost promo__skip" type="button">Ir al catálogo</button>
     </div>
   </div>
 );

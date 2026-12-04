@@ -263,7 +263,7 @@ app.get('/', async (c) => {
   return c.html(
     <SitePage title="Konecta Repuestos · Catálogo de repuestos para motosierras, desmalezadoras y más"
       description="Catálogo de repuestos para motosierras, desmalezadoras, grupos electrógenos, compresores, hidrolavadoras y motobombas."
-      role={role} notices={content.avisos} scripts={['/js/catalogo.js']}>
+      role={role} notices={content.avisos} scripts={['/js/home.js', '/js/catalogo.js']}>
       <CatalogHome role={role} sections={cat.sections} total={cat.total} flyers={content.flyers} />
     </SitePage>
   );
