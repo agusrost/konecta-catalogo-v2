@@ -48,6 +48,7 @@ export const Shell = (p: { tab: string; children: any; msg?: string }) => (
         <a href="/konconfig/barra" class={p.tab === 'barra' ? 'on' : ''}>Barra superior</a>
         <a href="/konconfig/equipo" class={p.tab === 'equipo' ? 'on' : ''}>Nuestro equipo</a>
         <a href="/konconfig/nuevos" class={p.tab === 'nuevos' ? 'on' : ''}>Nuevos ingresos</a>
+        <a href="/konconfig/mas-vendidos" class={p.tab === 'masvendidos' ? 'on' : ''}>Más vendidos</a>
         <a href="/konconfig/ingresos" class={p.tab === 'ingresos' ? 'on' : ''}>Ingresos y cambios</a>
         <a href="/konconfig/ajustes" class={p.tab === 'ajustes' ? 'on' : ''}>Ajustes</a>
       </nav>

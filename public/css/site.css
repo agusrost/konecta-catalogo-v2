@@ -358,3 +358,26 @@ html{scroll-behavior:smooth}
 @media (max-width:1200px){ .header nav{gap:18px} .header nav a{font-size:13.5px} }
 @media (max-width:960px){ .team__grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
 @media (max-width:600px){ .team__grid{grid-template-columns:minmax(0,1fr);gap:16px} .tcard{padding:24px 18px 22px} .tcard__photo{width:112px;height:112px} }
+
+/* Más vendidos */
+.nav-hot{display:inline-flex;align-items:center;gap:5px}
+.nav-hot .fire{color:#F25C05}
+.mnav__panel .nav-hot{display:flex}
+.best__title{display:flex;align-items:center;justify-content:center;gap:10px}
+.best__title .fire{color:#F25C05}
+.best__grid{max-width:1180px;margin:0 auto}
+.best__item{position:relative;display:flex}
+.best__item > .card{flex:1}
+.best__rank{position:absolute;top:10px;left:10px;z-index:2;min-width:36px;height:28px;padding:0 9px;border-radius:999px;background:var(--ink);color:#fff;font-weight:700;font-size:13px;display:flex;align-items:center;justify-content:center}
+.best__rank--top{background:linear-gradient(135deg,#F25C05,#D7262E)}
+@media (max-width:1200px){ .header nav{gap:14px} .header nav a{font-size:13px} }
+@media (max-width:1100px){ .best__grid{grid-template-columns:repeat(3,minmax(0,1fr))} }
+@media (max-width:800px){ .best__grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+/* Menú superior con 7 opciones: nunca en dos renglones */
+.header nav a{white-space:nowrap}
+@media (max-width:1520px){ .orders__long{display:none} .orders__short{display:inline} .header nav{gap:18px} }
+@media (max-width:1120px){ .header nav{gap:12px} .header nav a{font-size:12.5px} .header .wrap{gap:12px} .header__logo img{height:24px} }
+.header__logo{flex:none}.header__logo img{width:auto;max-width:none}
+.header .wrap > nav{flex:none}
+/* Con 7 opciones, por debajo de 1080 px el menú pasa al botón ☰ */
+@media (max-width:1080px){ .header nav{display:none} .mnav{display:block} }

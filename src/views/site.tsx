@@ -48,6 +48,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
             <a href="/">Inicio</a>
             <a href="/avisos">Avisos</a>
             <a href="/buscar?nuevos=1">Nuevos ingresos</a>
+            <a href="/mas-vendidos" class="nav-hot">{fire(16)} Más vendidos</a>
             <a href="/contacto">Contacto</a>
             <a href="/equipo">Nuestro equipo</a>
           </nav>
@@ -69,6 +70,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
               <a href="/">Inicio</a>
               <a href="/avisos">Avisos</a>
               <a href="/buscar?nuevos=1">Nuevos ingresos</a>
+              <a href="/mas-vendidos" class="nav-hot">{fire(16)} Más vendidos</a>
               <a href="/contacto">Contacto</a>
               <a href="/equipo">Nuestro equipo</a>
               <a class="mnav__orders" href="https://www.pedidoskonecta.com.ar/#/catalogo" target="_blank" rel="noopener">Ir a plataforma de pedidos ↗</a>
@@ -392,3 +394,6 @@ export const ContactView = () => (
     </div>
   </section>
 );
+
+// Ícono de fueguito (Más vendidos)
+export const fire = (size = 18) => <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" class="fire"><path d="M12.6 2.2c.4 3-1 4.8-2.5 6.4C8.6 10.2 7 11.9 7 14.8A5 5 0 0 0 12 20a5 5 0 0 0 5-5.2c0-1.6-.6-2.9-1.4-4 .1 1.3-.4 2.4-1.4 2.9.6-3.6-.7-8.2-1.6-11.5zM12 22a7 7 0 0 1-7-7.2c0-3.6 2-5.7 3.6-7.4C10.2 5.7 11.4 4.4 11 1.3a.9.9 0 0 1 1.3-.9c3.3 2.1 7.7 7.6 7.7 14.4A7 7 0 0 1 12 22z" /></svg>;

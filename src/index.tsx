@@ -15,6 +15,7 @@ import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
 import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
 import { TeamView, activeMembers, equipoAdmin, serveTeamPhoto } from './routes/equipo';
+import { BestSellersView, bestSellersPage, masVendidosAdmin } from './routes/mas-vendidos';
 import { catalogSections, familias, indexTree, searchProducts, suggestProducts } from './lib/catalog';
 import { roleFromProfile } from './lib/prices';
 import { CatalogHome, ContactView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
@@ -214,9 +215,15 @@ app.route('/registro', registro);
 
 app.route('/konconfig/novedades', novedadesAdmin);
 app.route('/konconfig/equipo', equipoAdmin);
+app.route('/konconfig/mas-vendidos', masVendidosAdmin);
 app.route('/konconfig/barra', barraAdmin);
 app.route('/konconfig/avisos', avisosAdmin);
 app.route('/avisos', avisosPublic);
+app.get('/mas-vendidos', async (c) => {
+  const role = c.get('role');
+  const [content, best] = await Promise.all([homeContent(c.env.DB), bestSellersPage(c.env.DB, role)]);
+  return c.html(<SitePage title="Más vendidos · Konecta Repuestos" description="Los repuestos más vendidos del mes en Konecta." role={role} notices={content.avisos}><BestSellersView role={role} items={best.items} period={best.period} /></SitePage>);
+});
 app.get('/equipo', async (c) => {
   const [content, members] = await Promise.all([homeContent(c.env.DB), activeMembers(c.env.DB)]);
   return c.html(<SitePage title="Nuestro equipo · Konecta Repuestos" description="Conocé al equipo de ventas de Konecta Repuestos y escribile por WhatsApp." role={c.get('role')} notices={content.avisos}><TeamView members={members} /></SitePage>);

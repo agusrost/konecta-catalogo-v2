@@ -19,7 +19,7 @@ async function settings(db: D1Database) {
 }
 
 // Única función que decide qué precio sale del servidor: el invitado nunca recibe uno
-export async function searchProducts(db: D1Database, role: Role, opts: { q?: string; familia?: string; grupo?: string; marca?: string; page?: number; limit?: number; onlyNew?: boolean; codigos?: string[] }) {
+export async function searchProducts(db: D1Database, role: Role, opts: { q?: string; familia?: string; grupo?: string; marca?: string; page?: number; limit?: number; onlyNew?: boolean; codigos?: string[]; bestSellers?: boolean }) {
   const s = await settings(db);
   const limit = Math.min(60, Math.max(1, opts.limit ?? 24));
   const page = Math.max(1, opts.page ?? 1);
@@ -38,6 +38,8 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
   }
   // Nuevos ingresos: la lista semanal (lunes 6:00), del más reciente al más viejo
   if (opts.onlyNew) { where.push('sku IN (SELECT sku FROM new_arrivals)'); order = '(SELECT first_seen FROM new_arrivals na WHERE na.sku = products.sku) DESC, sku'; }
+  // Más vendidos: el top del mes, en orden de ranking
+  if (opts.bestSellers) { where.push('sku IN (SELECT sku FROM best_sellers)'); order = '(SELECT rank FROM best_sellers b WHERE b.sku = products.sku), sku'; }
   const q = (opts.q ?? '').trim();
   if (q) {
     const n = normSku(q);
