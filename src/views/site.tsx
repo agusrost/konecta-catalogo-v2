@@ -51,7 +51,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
             <a href="/contacto">Contacto</a>
             <a href="/equipo">Nuestro equipo</a>
           </nav>
-          <a class="btn btn--orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">
+          <a class="btn btn--orders" href="https://www.pedidoskonecta.com.ar/#/catalogo" target="_blank" rel="noopener">
             <span class="orders__long">Ir a plataforma de pedidos</span><span class="orders__short">Pedidos</span> <span aria-hidden="true">↗</span>
           </a>
           {p.role === 'guest'
@@ -71,7 +71,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
               <a href="/buscar?nuevos=1">Nuevos ingresos</a>
               <a href="/contacto">Contacto</a>
               <a href="/equipo">Nuestro equipo</a>
-              <a class="mnav__orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">Ir a plataforma de pedidos ↗</a>
+              <a class="mnav__orders" href="https://www.pedidoskonecta.com.ar/#/catalogo" target="_blank" rel="noopener">Ir a plataforma de pedidos ↗</a>
               {p.role === 'guest'
                 ? <a class="mnav__reg" href="/registro">Registrarse</a>
                 : <span class="mnav__who">Ingresaste como {roleLabel(p.role)}</span>}
