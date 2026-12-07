@@ -14,6 +14,7 @@ import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './ro
 import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
 import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
+import { TeamView, activeMembers, equipoAdmin, serveTeamPhoto } from './routes/equipo';
 import { catalogSections, familias, indexTree, searchProducts, suggestProducts } from './lib/catalog';
 import { roleFromProfile } from './lib/prices';
 import { CatalogHome, ContactView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
@@ -199,9 +200,14 @@ app.route('/config/usuarios', usersAdmin);
 app.route('/registro', registro);
 
 app.route('/config/novedades', novedadesAdmin);
+app.route('/config/equipo', equipoAdmin);
 app.route('/config/barra', barraAdmin);
 app.route('/config/avisos', avisosAdmin);
 app.route('/avisos', avisosPublic);
+app.get('/equipo', async (c) => {
+  const [content, members] = await Promise.all([homeContent(c.env.DB), activeMembers(c.env.DB)]);
+  return c.html(<SitePage title="Nuestro equipo · Konecta Repuestos" description="Conocé al equipo de ventas de Konecta Repuestos y escribile por WhatsApp." role={c.get('role')} notices={content.avisos}><TeamView members={members} /></SitePage>);
+});
 app.get('/contacto', async (c) => {
   const content = await homeContent(c.env.DB);
   return c.html(<SitePage title="Contacto · Konecta Repuestos" description="Contactá a Konecta Repuestos por WhatsApp: ventas y administración." role={c.get('role')} notices={content.avisos}><ContactView /></SitePage>);
@@ -209,6 +215,7 @@ app.get('/contacto', async (c) => {
 app.route('/descargas', descargas);
 app.route('/catalogo/pdf', catalogoPdf);
 app.get('/media/avisos/:batch/:file', (c) => serveNoticeImage(c, c.req.param('batch'), c.req.param('file')));
+app.get('/media/equipo/:file', serveTeamPhoto);
 app.route('/media', media);
 
 // ---------- Login de clientes y distribuidores ----------

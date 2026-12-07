@@ -46,6 +46,7 @@ export const Shell = (p: { tab: string; children: any; msg?: string }) => (
         <a href="/config/novedades" class={p.tab === 'novedades' ? 'on' : ''}>Novedades</a>
         <a href="/config/avisos" class={p.tab === 'avisos' ? 'on' : ''}>Avisos</a>
         <a href="/config/barra" class={p.tab === 'barra' ? 'on' : ''}>Barra superior</a>
+        <a href="/config/equipo" class={p.tab === 'equipo' ? 'on' : ''}>Nuestro equipo</a>
         <a href="/config/nuevos" class={p.tab === 'nuevos' ? 'on' : ''}>Nuevos ingresos</a>
         <a href="/config/ingresos" class={p.tab === 'ingresos' ? 'on' : ''}>Ingresos y cambios</a>
         <a href="/config/ajustes" class={p.tab === 'ajustes' ? 'on' : ''}>Ajustes</a>

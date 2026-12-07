@@ -341,3 +341,20 @@ html{scroll-behavior:smooth}
 .ccard__btn{margin-top:16px;background:#25D366;color:#fff;width:100%;max-width:260px}
 .ccard__btn:hover{background:#1FA855}
 @media (max-width:700px){ .contact{padding:28px 0 48px} .contact__grid{grid-template-columns:minmax(0,1fr);gap:16px} .ccard{padding:28px 20px 24px} }
+
+/* Nuestro equipo */
+.team__grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;max-width:1040px;margin:0 auto}
+.tcard{display:flex;flex-direction:column;align-items:center;text-align:center;padding:30px 22px 26px;border:1px solid var(--line);border-radius:24px;background:#fff;transition:transform .25s,box-shadow .25s,border-color .25s}
+.tcard:hover{transform:translateY(-4px);box-shadow:0 22px 50px rgba(0,0,0,.09);border-color:#D1D1D6}
+.tcard__photo{width:132px;height:132px;border-radius:50%;overflow:hidden;background:var(--surface);margin-bottom:16px;box-shadow:0 0 0 4px #fff,0 0 0 5px var(--line);transition:box-shadow .25s}
+.tcard:hover .tcard__photo{box-shadow:0 0 0 4px #fff,0 0 0 6px var(--red)}
+.tcard__photo img{width:100%;height:100%;object-fit:cover;display:block}
+.tcard__photo span{width:100%;height:100%;display:flex;align-items:center;justify-content:center;font-size:44px;font-weight:700;color:var(--muted)}
+.tcard__name{margin:0;font-size:20px;letter-spacing:-.02em}
+.tcard__role{margin:2px 0 0;color:var(--muted);font-size:14px}
+.tcard__phone{margin-top:10px;font-size:18px;font-weight:600;color:var(--ink);text-decoration:none}
+.tcard__phone:hover{color:#1FA855}
+.tcard .ccard__btn{margin-top:14px}
+@media (max-width:1200px){ .header nav{gap:18px} .header nav a{font-size:13.5px} }
+@media (max-width:960px){ .team__grid{grid-template-columns:repeat(2,minmax(0,1fr))} }
+@media (max-width:600px){ .team__grid{grid-template-columns:minmax(0,1fr);gap:16px} .tcard{padding:24px 18px 22px} .tcard__photo{width:112px;height:112px} }

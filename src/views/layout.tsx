@@ -12,7 +12,7 @@ a{color:var(--red)}h1,h2{line-height:1.2;margin:0 0 12px}h1{font-size:24px}h2{fo
 .stat{background:#fff;border:1px solid var(--line);border-radius:12px;padding:16px}
 .stat b{display:block;font-size:26px}.stat span{color:var(--gray);font-size:13px}
 .btn{display:inline-block;border:0;border-radius:999px;padding:10px 16px;font:inherit;font-weight:600;cursor:pointer;background:var(--red);color:#fff;text-decoration:none}
-.btn:hover{background:var(--red-dark)}.btn.ghost{background:transparent;border:1px solid #fff6;color:#fff}
+.btn:hover{background:var(--red-dark)}.btn.ghost{background:transparent;border:1px solid #fff6;color:#fff}.card .btn.ghost,.btn.light{background:#fff;border:1px solid var(--line);color:var(--ink);padding:6px 12px;font-size:13px}.card .btn.ghost:hover,.btn.light:hover{background:var(--bg)}.btn.light:disabled{opacity:.35;cursor:default}
 table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}th{color:var(--gray);font-weight:600}
 .tag{display:inline-block;padding:2px 8px;border-radius:99px;font-size:12px;font-weight:600;background:var(--bg)}
 .tag.nuevo{background:#FEE2E2;color:var(--red-dark)}.tag.reposicion{background:#DCFCE7;color:var(--ok)}.tag.baja{background:#E5E7EB;color:var(--gray)}
