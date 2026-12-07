@@ -48,7 +48,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
             <a href="/">Inicio</a>
             <a href="/avisos">Avisos</a>
             <a href="/buscar?nuevos=1">Nuevos ingresos</a>
-            <a href="/#contacto">Contacto</a>
+            <a href="/contacto">Contacto</a>
           </nav>
           <a class="btn btn--orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">
             <span class="orders__long">Ir a plataforma de pedidos</span><span class="orders__short">Pedidos</span> <span aria-hidden="true">↗</span>
@@ -68,7 +68,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
               <a href="/">Inicio</a>
               <a href="/avisos">Avisos</a>
               <a href="/buscar?nuevos=1">Nuevos ingresos</a>
-              <a href="/#contacto">Contacto</a>
+              <a href="/contacto">Contacto</a>
               <a class="mnav__orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">Ir a plataforma de pedidos ↗</a>
               {p.role === 'guest'
                 ? <a class="mnav__reg" href="/registro">Registrarse</a>
@@ -353,6 +353,40 @@ export const LoginView = (p: { error?: string; username?: string }) => (
         <button class="btn" type="submit" style="margin-top:8px">Ingresar</button>
       </form>
       <p style="color:var(--muted);font-size:14px;margin-top:18px">¿No tenés cuenta? <a href="/registro">Registrate</a></p>
+    </div>
+  </section>
+);
+
+// ---------- Contacto: tarjetas con WhatsApp ----------
+const CONTACTS = [
+  { area: 'Ventas', phone: '+54 9 11 3089-5601', wa: '5491130895601', text: 'Hola Konecta, quiero hacer una consulta de ventas.',
+    desc: 'Pedidos, precios, stock y disponibilidad de repuestos.',
+    icon: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="20" r="1.4" /><circle cx="18" cy="20" r="1.4" /><path d="M2.5 3.5h2.6l2.4 11.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2l1.6-6.6H6.1" /></svg> },
+  { area: 'Administración', phone: '+54 9 11 5503-9409', wa: '5491155039409', text: 'Hola Konecta, quiero hacer una consulta administrativa.',
+    desc: 'Pagos, facturación, cuenta corriente y cheques.',
+    icon: <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.5h9l4 4v15H6z" /><path d="M15 2.5v4h4" /><path d="M9 11h7M9 14.5h7M9 18h4" /></svg> },
+];
+const waIcon = <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8s-.4-.1-.6.1-.7.8-.8 1-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4 5.2 5.2 0 0 0 3.2.7 2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.5-.3z" /></svg>;
+
+export const ContactView = () => (
+  <section class="contact">
+    <div class="wrap">
+      <h1 class="contact__title">Contacto</h1>
+      <p class="contact__sub">Escribinos por WhatsApp y te respondemos a la brevedad.</p>
+      <div class="contact__grid">
+        {CONTACTS.map((c) => {
+          const href = `https://wa.me/${c.wa}?text=${encodeURIComponent(c.text)}`;
+          return (
+            <article class="ccard">
+              <div class="ccard__icon">{c.icon}</div>
+              <h2 class="ccard__area">{c.area}</h2>
+              <p class="ccard__desc">{c.desc}</p>
+              <a class="ccard__phone" href={href} target="_blank" rel="noopener">{c.phone}</a>
+              <a class="btn ccard__btn" href={href} target="_blank" rel="noopener">{waIcon} Enviar mensaje</a>
+            </article>
+          );
+        })}
+      </div>
     </div>
   </section>
 );

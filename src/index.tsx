@@ -16,7 +16,7 @@ import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
 import { catalogSections, familias, indexTree, searchProducts, suggestProducts } from './lib/catalog';
 import { roleFromProfile } from './lib/prices';
-import { CatalogHome, IndexPage, LoginView, SearchView, SitePage } from './views/site';
+import { CatalogHome, ContactView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
 
 const app = new Hono<Env>();
 
@@ -202,6 +202,10 @@ app.route('/config/novedades', novedadesAdmin);
 app.route('/config/barra', barraAdmin);
 app.route('/config/avisos', avisosAdmin);
 app.route('/avisos', avisosPublic);
+app.get('/contacto', async (c) => {
+  const content = await homeContent(c.env.DB);
+  return c.html(<SitePage title="Contacto · Konecta Repuestos" description="Contactá a Konecta Repuestos por WhatsApp: ventas y administración." role={c.get('role')} notices={content.avisos}><ContactView /></SitePage>);
+});
 app.route('/descargas', descargas);
 app.route('/catalogo/pdf', catalogoPdf);
 app.get('/media/avisos/:batch/:file', (c) => serveNoticeImage(c, c.req.param('batch'), c.req.param('file')));

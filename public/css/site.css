@@ -324,3 +324,20 @@ html{scroll-behavior:smooth}
 :root{--top:108px}
 .topbar{position:sticky;top:0;z-index:20}
 @media (max-width:900px){ :root{--top:98px} }
+
+/* Contacto */
+.contact{padding:48px 0 72px}
+.contact__title{margin:0;font-size:clamp(28px,5vw,40px);letter-spacing:-.03em;text-align:center}
+.contact__sub{text-align:center;color:var(--muted);margin:8px 0 36px;font-size:16px}
+.contact__grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;max-width:860px;margin:0 auto}
+.ccard{display:flex;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:36px 28px 30px;border:1px solid var(--line);border-radius:24px;background:#fff;transition:transform .25s,box-shadow .25s,border-color .25s}
+.ccard:hover{transform:translateY(-4px);box-shadow:0 22px 50px rgba(0,0,0,.09);border-color:#D1D1D6}
+.ccard__icon{width:68px;height:68px;border-radius:20px;background:var(--surface);color:var(--red);display:flex;align-items:center;justify-content:center;margin-bottom:10px;transition:background .25s,color .25s}
+.ccard:hover .ccard__icon{background:var(--red);color:#fff}
+.ccard__area{margin:0;font-size:22px;letter-spacing:-.02em}
+.ccard__desc{margin:0 0 12px;color:var(--muted);font-size:14px;min-height:2.6em}
+.ccard__phone{font-size:clamp(20px,3vw,24px);font-weight:700;color:var(--ink);text-decoration:none;letter-spacing:-.01em}
+.ccard__phone:hover{color:#1FA855}
+.ccard__btn{margin-top:16px;background:#25D366;color:#fff;width:100%;max-width:260px}
+.ccard__btn:hover{background:#1FA855}
+@media (max-width:700px){ .contact{padding:28px 0 48px} .contact__grid{grid-template-columns:minmax(0,1fr);gap:16px} .ccard{padding:28px 20px 24px} }
