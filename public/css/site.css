@@ -22,13 +22,7 @@ a{color:var(--red)}
 .notice__seg::after{content:'';width:5px;height:5px;border-radius:50%;background:var(--red);margin:0 36px;flex:none}
 .notice__seg a{color:#fff;text-decoration:underline;text-underline-offset:3px}
 @keyframes notice-scroll{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@media (prefers-reduced-motion:reduce){
-  .notice{height:auto;min-height:44px;justify-content:center}
-  .notice__track{animation:none;width:auto;flex-wrap:wrap;justify-content:center;padding:8px 12px}
-  .notice__group[aria-hidden]{display:none}
-  .notice__group{flex-wrap:wrap;justify-content:center;row-gap:4px}
-  .notice__seg::after{margin:0 16px}
-}
+
 
 /* Encabezado */
 .header{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.86);backdrop-filter:saturate(180%) blur(16px);border-bottom:1px solid var(--line)}
@@ -193,7 +187,7 @@ a.index__f--leaf{padding-left:25px}
   .viewer{padding:64px 12px 48px}
   .viewer__nav{display:none}
 }
-@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+
 
 /* ---------- Portada: catálogo con índice ---------- */
 html{scroll-behavior:smooth}

@@ -32,7 +32,7 @@
     dots.forEach((b, i) => b.setAttribute('aria-current', i === current ? 'true' : 'false'));
   };
   const go = (i) => { current = (i + count) % count; layout(); };
-  const play = () => { if (!reduced && count > 1) { stop(); timer = setInterval(() => go(current + 1), 4500); } };
+  const play = () => { if (count > 1) { stop(); timer = setInterval(() => go(current + 1), 4500); } };
   const stop = () => { clearInterval(timer); timer = null; };
 
   stage.querySelector('.stage__nav--prev')?.addEventListener('click', () => { go(current - 1); play(); });
