@@ -18,14 +18,14 @@ export const masVendidosAdmin = new Hono<Env>();
 
 masVendidosAdmin.get('/', async (c) => {
   const db = c.env.DB;
-  const [{ results }, period, updated, source, autoError, checked] = await Promise.all([
+  const [{ results }, period, updated, source, autoError, checked, debug] = await Promise.all([
     db.prepare('SELECT b.rank, b.sku, b.qty, p.description FROM best_sellers b LEFT JOIN products p ON p.sku = b.sku ORDER BY b.rank').all<BestRow>(),
     getSetting(db, 'best_sellers_period'), getSetting(db, 'best_sellers_updated_at'), getSetting(db, 'best_sellers_source'),
-    getSetting(db, 'best_sellers_auto_error'), getSetting(db, 'best_sellers_checked_at'),
+    getSetting(db, 'best_sellers_auto_error'), getSetting(db, 'best_sellers_checked_at'), getSetting(db, 'best_sellers_debug'),
   ]);
   let saEmail = ''; try { saEmail = JSON.parse(c.env.GOOGLE_SA_JSON ?? '{}').client_email ?? ''; } catch { /* sin configurar */ }
   const ok = c.req.query('ok'), error = c.req.query('error');
-  return c.html(<MasVendidosAdminPage rows={results} period={period} updated={updated} source={source} autoError={autoError} checked={checked} saEmail={saEmail} msg={ok ? decodeURIComponent(ok) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
+  return c.html(<MasVendidosAdminPage rows={results} period={period} updated={updated} source={source} autoError={autoError} checked={checked} saEmail={saEmail} debug={debug} msg={ok ? decodeURIComponent(ok) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
 });
 
 masVendidosAdmin.post('/guardar', async (c) => {
@@ -54,7 +54,7 @@ type BestRow = { rank: number; sku: string; qty: number; description: string | n
 
 const fdt = (iso: string) => iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
 
-export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updated: string; source: string; autoError: string; checked: string; saEmail: string; msg?: string; error?: string }) => (
+export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updated: string; source: string; autoError: string; checked: string; saEmail: string; debug: string; msg?: string; error?: string }) => (
   <Shell tab="masvendidos" msg={p.msg}>
     <h1>Más vendidos</h1>
     <p class="muted">El top {TOP} de la sección "Más vendidos" del sitio, por unidades vendidas. Solo entran códigos que están en el catálogo.</p>
@@ -66,6 +66,7 @@ export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updat
           el ranking se rehace solo con las ventas de ese reporte.</p>
         <p class="muted">Cuenta conectada: <b>{p.saEmail}</b> · Última revisión: {fdt(p.checked) || 'todavía no'}</p>
         {p.autoError && <div class="err">Último problema: {p.autoError}</div>}
+        {p.debug && <details style="margin:8px 0"><summary class="muted" style="cursor:pointer">Detalle técnico de la última lectura</summary><pre style="white-space:pre-wrap;font-size:12px;background:#F5F5F7;padding:10px;border-radius:8px;max-height:360px;overflow:auto">{p.debug}</pre></details>}
         <form method="post" action="/konconfig/mas-vendidos/drive"><button class="btn" type="submit">Actualizar ahora desde Drive</button></form>
       </> : <p class="muted">Todavía no está conectado a Google Drive. Mientras tanto, el ranking se puede cargar a mano acá abajo.</p>}
     </div>

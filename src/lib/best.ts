@@ -17,22 +17,61 @@ const num = (v: unknown) => {
   return Number(s);
 };
 
-// Lee un reporte (xls/xlsx/csv) y devuelve unidades por código, detectando solo las columnas
-export function salesFromWorkbook(buf: ArrayBuffer) {
+// Lee un reporte (xls/xlsx/csv) y devuelve unidades por código.
+// 1) Busca la fila de títulos (Código / Cantidad). 2) Si no la encuentra, reconoce la columna de
+// códigos porque sus valores coinciden con los del catálogo, y la de unidades como la primera
+// columna numérica entera a su derecha.
+export function salesFromWorkbook(buf: ArrayBuffer, catalog?: Set<string>) {
   const wb = XLSX.read(new Uint8Array(buf), { type: 'array' });
   const rows = XLSX.utils.sheet_to_json<unknown[]>(wb.Sheets[wb.SheetNames[0]], { header: 1, raw: true, defval: '' });
-  for (let r = 0; r < Math.min(rows.length, 25); r++) {
-    const hs = (rows[r] || []).map(norm);
-    const c = hs.findIndex(isCode), q = hs.findIndex(isQty);
-    if (c < 0 || q < 0) continue;
+  // Período del reporte ("DESDE FECHA : 30/11/2026 - HASTA FECHA : 07/12/2026")
+  const head = rows.slice(0, 15).map((x) => (x || []).join(' ')).join(' ');
+  const m = head.match(/DESDE\s*FECHA\s*:?\s*(\d{2}\/\d{2}\/\d{4}).*?HASTA\s*FECHA\s*:?\s*(\d{2}\/\d{2}\/\d{4})/i);
+  const range = m ? { from: m[1], to: m[2] } : null;
+  const collect = (start: number, c: number, q: number) => {
     const items: { code: string; qty: number }[] = [];
-    for (let i = r + 1; i < rows.length; i++) {
+    for (let i = start; i < rows.length; i++) {
       const code = String(rows[i]?.[c] ?? '').trim(); const qty = num(rows[i]?.[q]);
       if (code && !/^total/i.test(code) && Number.isFinite(qty) && qty > 0) items.push({ code, qty });
     }
-    return { items, headers: (rows[r] || []).map(String) };
+    return items;
+  };
+  for (let r = 0; r < Math.min(rows.length, 60); r++) {
+    const hs = (rows[r] || []).map(norm);
+    const c = hs.findIndex(isCode), q = hs.findIndex(isQty);
+    if (c >= 0 && q >= 0) { const items = collect(r + 1, c, q); if (items.length) return { items, range, how: `títulos en la fila ${r + 1}` }; }
   }
-  throw new Error(`No encontré las columnas de código y cantidad. Títulos de las primeras filas: ${rows.slice(0, 6).map((x) => (x || []).filter(Boolean).join(' | ')).filter(Boolean).join(' / ').slice(0, 300)}`);
+  if (catalog?.size) {
+    const width = Math.max(...rows.slice(0, 400).map((x) => (x || []).length), 0);
+    let best = -1, bestHits = 0;
+    for (let c = 0; c < width; c++) {
+      let hits = 0;
+      for (const row of rows) { const v = String(row?.[c] ?? '').trim(); if (v && catalog.has(normSku(v))) hits++; }
+      if (hits > bestHits) { bestHits = hits; best = c; }
+    }
+    if (best >= 0 && bestHits >= 5) {
+      const dataRows = rows.filter((row) => catalog.has(normSku(String(row?.[best] ?? '').trim())));
+      // Títulos cercanos a los datos, para preferir una columna llamada Cantidad / Unidades
+      const firstIdx = rows.findIndex((row) => catalog.has(normSku(String(row?.[best] ?? '').trim())));
+      const headerish = rows.slice(Math.max(0, firstIdx - 4), firstIdx).map((row) => (row || []).map(norm));
+      let q = -1;
+      for (let c = 0; c < width && q < 0; c++) if (c !== best && headerish.some((h) => isQty(h[c] ?? ''))) q = c;
+      if (q < 0) {
+        for (let c = best + 1; c < width; c++) {
+          const vals = dataRows.map((row) => num(row?.[c])).filter((v) => Number.isFinite(v));
+          if (vals.length >= dataRows.length * 0.8 && vals.every((v) => Number.isInteger(v) && v >= 0) && vals.some((v) => v > 0)) { q = c; break; }
+        }
+      }
+      if (q >= 0) {
+        const items = dataRows.map((row) => ({ code: String(row[best]).trim(), qty: num(row[q]) })).filter((x) => Number.isFinite(x.qty) && x.qty > 0);
+        if (items.length) return { items, range, how: `columna ${best + 1} = código, columna ${q + 1} = unidades (reconocidas por los datos)` };
+      }
+    }
+  }
+  const sample = rows.slice(0, 30).map((x, i) => `${i + 1}: ${(x || []).map((v) => String(v).trim()).join(' | ')}`).join('\n');
+  const err = new Error('No encontré las columnas de código y cantidad en el reporte.') as Error & { sample?: string };
+  err.sample = sample.slice(0, 4000);
+  throw err;
 }
 
 export async function saveBestSellers(db: D1Database, items: { code: string; qty: number }[], period: string, source: string) {
@@ -72,9 +111,11 @@ export async function syncBestFromDrive(db: D1Database, env: { GOOGLE_SA_JSON?: 
     const last = (await db.prepare("SELECT value FROM settings WHERE key = 'best_sellers_drive_file'").first<{ value: string }>())?.value;
     await set('best_sellers_checked_at', nowIso());
     if (!force && last === latest.id) return { status: 'sin-cambios' as const, file: latest.name };
-    const { items } = salesFromWorkbook(await downloadFile(token, latest.id));
+    const { results: cat } = await db.prepare('SELECT sku_norm FROM products').all<{ sku_norm: string }>();
+    const { items, how, range } = salesFromWorkbook(await downloadFile(token, latest.id), new Set(cat.map((r) => r.sku_norm)));
+    await set('best_sellers_debug', `${latest.name}: ${how}`);
     const fecha = latest.name.match(/(\d{4}-\d{2}-\d{2})/)?.[1];
-    const period = fecha ? `la última semana (reporte del ${dmy(fecha)})` : 'la última semana';
+    const period = range ? `la semana del ${range.from.slice(0, 5)} al ${range.to}` : fecha ? `la última semana (reporte del ${dmy(fecha)})` : 'la última semana';
     const n = await saveBestSellers(db, items, period, `Drive: ${latest.name}`);
     await set('best_sellers_drive_file', latest.id);
     await set('best_sellers_auto_error', '');
@@ -82,6 +123,8 @@ export async function syncBestFromDrive(db: D1Database, env: { GOOGLE_SA_JSON?: 
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     await set('best_sellers_auto_error', `${new Date().toISOString()} · ${msg}`.slice(0, 600));
+    const sample = (e as { sample?: string })?.sample;
+    if (sample) await set('best_sellers_debug', sample);
     return { status: 'error' as const, error: msg };
   }
 }
