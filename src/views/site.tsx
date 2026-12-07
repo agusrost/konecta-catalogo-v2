@@ -80,6 +80,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
         </div>
       </footer>
       <script src="/js/site.js" defer></script>
+      <script src="/js/pwd.js" defer></script>
       {(p.scripts ?? []).map((s) => <script src={s} defer></script>)}
     </body>
   </html>

@@ -37,6 +37,6 @@ export const Layout = (props: { title: string; children: Child }) => (
       <title>{props.title}</title>
       <style dangerouslySetInnerHTML={{ __html: css }} />
     </head>
-    <body>{props.children}</body>
+    <body>{props.children}<script src="/js/pwd.js" defer></script></body>
   </html>
 );
