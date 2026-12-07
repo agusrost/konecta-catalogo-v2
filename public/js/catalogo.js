@@ -43,8 +43,16 @@
   syncDrawer(); mobile.addEventListener('change', syncDrawer);
 
   // Al tocar una sección: en el celular se cierra el índice para ver los productos
-  document.querySelectorAll('.tree a[href^="#"]').forEach((a) => a.addEventListener('click', () => {
-    if (mobile.matches && drawer) drawer.open = false;
+  // (primero se cierra y después se baja, porque al cerrarse cambia el alto de la página)
+  document.querySelectorAll('.tree a[href^="#"]').forEach((a) => a.addEventListener('click', (e) => {
+    if (!(mobile.matches && drawer)) return;
+    const id = a.getAttribute('href').slice(1);
+    const target = document.getElementById(id);
+    if (!target) return;
+    e.preventDefault();
+    drawer.open = false;
+    history.pushState(null, '', '#' + id);
+    requestAnimationFrame(() => requestAnimationFrame(() => target.scrollIntoView({ behavior: 'smooth', block: 'start' })));
   }));
 
   // Resalta en el índice la sección que se está mirando y la deja visible

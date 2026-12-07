@@ -146,4 +146,18 @@
     fill();
     let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fill, 200); });
   }
+
+  // ---------- Alto real de la barra superior, para que lo fijo de abajo quede justo debajo ----------
+  const topbar = document.querySelector('.topbar');
+  if (topbar) {
+    const setTop = () => document.documentElement.style.setProperty('--top', topbar.offsetHeight + 'px');
+    setTop();
+    new ResizeObserver(setTop).observe(topbar);
+  }
+  // Alto del buscador fijo del catálogo: los saltos del índice quedan justo debajo
+  const bar = document.querySelector('.cat__bar');
+  if (bar) {
+    const setBar = () => document.documentElement.style.setProperty('--bar', bar.offsetHeight + 'px');
+    setBar(); new ResizeObserver(setBar).observe(bar);
+  }
 })();

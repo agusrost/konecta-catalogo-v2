@@ -26,6 +26,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
       <link rel="stylesheet" href="/css/site.css" />
     </head>
     <body>
+      <div class="topbar">
       {p.notices.length > 0 && (
         // Barra de avisos que se desplaza de derecha a izquierda; el texto se repite para que nunca quede vacía
         <div class="notice" role="region" aria-label="Avisos">
@@ -76,6 +77,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
           </details>
         </div>
       </header>
+      </div>
       <main>{p.children}</main>
       <a class="back" href="/" data-back hidden>← Volver</a>
       <footer class="footer" id="contacto">
