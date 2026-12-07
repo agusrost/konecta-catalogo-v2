@@ -8,7 +8,7 @@ import {
 import { runSync } from './lib/sync';
 import type { Bindings, Env, Role } from './lib/types';
 import { AjustesPage, Dashboard, IngresosPage, LoginPage, NuevosPage, type ArrivalRow } from './views/config';
-import { addManualArrivals, isWeeklySlot, nextMonday6, refreshNewArrivals } from './lib/nuevos';
+import { addManualArrivals, isWeeklySlot, nextMonday6, refreshNewArrivals, removeArrival } from './lib/nuevos';
 import { VENCIDO_MSG, expireTemporary, registro, usersAdmin } from './routes/users';
 import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './routes/content';
 import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
@@ -135,10 +135,13 @@ app.post('/config/sync', async (c) => {
 app.get('/config/nuevos', async (c) => {
   const db = c.env.DB;
   const st = await getSettings(db);
-  const { results } = await db.prepare(`SELECT na.sku, na.first_seen, na.source, p.description, p.active
-    FROM new_arrivals na LEFT JOIN products p ON p.sku = na.sku ORDER BY na.first_seen DESC, na.sku`).all<ArrivalRow>();
+  const [{ results }, excl] = await Promise.all([
+    db.prepare(`SELECT na.sku, na.first_seen, na.source, p.description, p.active
+      FROM new_arrivals na LEFT JOIN products p ON p.sku = na.sku ORDER BY na.first_seen DESC, na.sku`).all<ArrivalRow>(),
+    db.prepare('SELECT sku FROM new_arrivals_excluded ORDER BY removed_at DESC').all<{ sku: string }>(),
+  ]);
   const msg = c.req.query('ok'); const error = c.req.query('error');
-  return c.html(<NuevosPage rows={results} days={Number(st.new_arrivals_days ?? 60)} updatedAt={st.new_arrivals_updated_at ?? ''}
+  return c.html(<NuevosPage rows={results} excluded={excl.results.map((r) => r.sku)} days={Number(st.new_arrivals_days ?? 60)} updatedAt={st.new_arrivals_updated_at ?? ''}
     next={nextMonday6()} msg={msg ? decodeURIComponent(msg) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
 });
 app.post('/config/nuevos/actualizar', async (c) => {
@@ -157,8 +160,8 @@ app.post('/config/nuevos/agregar', async (c) => {
 });
 app.post('/config/nuevos/quitar', async (c) => {
   const sku = String((await c.req.parseBody()).sku ?? '');
-  await c.env.DB.prepare('DELETE FROM new_arrivals WHERE sku = ?').bind(sku).run();
-  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Se quitó ${sku} del apartado.`));
+  await removeArrival(c.env.DB, sku);
+  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Se quitó ${sku}. No vuelve a aparecer solo; si lo querés de nuevo, agregalo a mano.`));
 });
 
 app.get('/config/ingresos', async (c) => {

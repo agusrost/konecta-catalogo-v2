@@ -61,12 +61,12 @@ export type ArrivalRow = { sku: string; first_seen: string; source: string; desc
 const fdate = (iso: string) => iso ? new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
 const fdatetime = (iso: string) => iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
 
-export const NuevosPage = (p: { rows: ArrivalRow[]; days: number; updatedAt: string; next: string; msg?: string; error?: string }) => (
+export const NuevosPage = (p: { rows: ArrivalRow[]; excluded: string[]; days: number; updatedAt: string; next: string; msg?: string; error?: string }) => (
   <Shell tab="nuevos" msg={p.msg}>
     <h1>Nuevos ingresos</h1>
     <p class="muted">Es el apartado "Nuevos ingresos" del catálogo: los códigos nuevos de los últimos {p.days} días, del más reciente al más viejo.
       Se actualiza solo <b>todos los lunes a las 6:00</b> con los códigos que aparecieron por primera vez en Zeus (por ejemplo, al ingresar una importación).
-      Los que pasan los {p.days} días salen solos.</p>
+      Los que pasan los {p.days} días salen solos. Solo toma los códigos que llegan en la sincronización con maspedidos (no los internos de Zeus).</p>
     {p.error && <div class="err">{p.error}</div>}
     <div class="grid2">
       <div class="card">
@@ -103,6 +103,8 @@ export const NuevosPage = (p: { rows: ArrivalRow[]; days: number; updatedAt: str
           ))}</tbody>
         </table>
       ) : <p class="muted">Todavía no hay códigos. Los nuevos se detectan comparando cada sincronización con la anterior; la primera carga del catálogo quedó como base, así que los que ingresaron antes se pueden agregar a mano.</p>}
+      {p.excluded.length > 0 && <p class="muted" style="margin-top:12px">Quitados a mano (no vuelven solos): {p.excluded.join(', ')}. Para que vuelvan, agregalos a mano.</p>}
+      {p.rows.length === 0 && <p class="muted" style="display:none"> Los nuevos se detectan comparando cada sincronización con la anterior; la primera carga del catálogo quedó como base, así que los que ingresaron antes se pueden agregar a mano.</p>}
     </div>
   </Shell>
 );

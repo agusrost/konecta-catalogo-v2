@@ -16,7 +16,9 @@ export async function refreshNewArrivals(db: D1Database) {
   const added = await db.prepare(`
     INSERT OR IGNORE INTO new_arrivals (sku, first_seen, source, added_at)
     SELECT sku, first_seen_at, 'auto', ? FROM products
-    WHERE active = 1 AND is_baseline = 0 AND first_seen_at >= ?`).bind(now, cutoff).run();
+    WHERE active = 1 AND is_baseline = 0 AND first_seen_at >= ?
+      AND COALESCE(grupo, '') NOT IN ('', 'Mercado Libre Lomas')               -- códigos internos, fuera del catálogo
+      AND sku NOT IN (SELECT sku FROM new_arrivals_excluded)`).bind(now, cutoff).run();   // quitados a mano
   const removed = await db.prepare('DELETE FROM new_arrivals WHERE first_seen < ?').bind(cutoff).run();
   await db.prepare("UPDATE settings SET value = ? WHERE key = 'new_arrivals_updated_at'").bind(now).run();
   const total = await db.prepare('SELECT COUNT(*) AS n FROM new_arrivals').first<{ n: number }>();
@@ -40,6 +42,8 @@ export async function addManualArrivals(db: D1Database, codes: string[], since: 
   const stmts = [...found.values()].map((sku) => db.prepare(`
     INSERT INTO new_arrivals (sku, first_seen, source, added_at) VALUES (?, ?, 'manual', ?)
     ON CONFLICT(sku) DO UPDATE SET first_seen = excluded.first_seen, source = 'manual', added_at = excluded.added_at`).bind(sku, since, now));
+  // Si se había quitado antes, al agregarlo a mano vuelve a contar para las actualizaciones automáticas
+  stmts.push(...[...found.values()].map((sku) => db.prepare('DELETE FROM new_arrivals_excluded WHERE sku = ?').bind(sku)));
   if (stmts.length) await db.batch(stmts);
   return { added: [...found.values()], missing: norms.filter((n) => !found.has(n)).map((n) => original.get(n) ?? n) };
 }
@@ -52,6 +56,14 @@ export function nextMonday6(from = new Date()) {
   d.setUTCDate(d.getUTCDate() + add);
   if (d <= from) d.setUTCDate(d.getUTCDate() + 7);
   return d.toISOString();
+}
+
+// Quitar del apartado: queda excluido de las actualizaciones automáticas
+export async function removeArrival(db: D1Database, sku: string) {
+  await db.batch([
+    db.prepare('DELETE FROM new_arrivals WHERE sku = ?').bind(sku),
+    db.prepare('INSERT OR REPLACE INTO new_arrivals_excluded (sku, removed_at) VALUES (?, ?)').bind(sku, nowIso()),
+  ]);
 }
 
 export const isWeeklySlot = (t: Date) => t.getUTCDay() === 1 && t.getUTCHours() === 9;
