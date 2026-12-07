@@ -48,11 +48,27 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
             <span class="orders__long">Ir a plataforma de pedidos</span><span class="orders__short">Pedidos</span> <span aria-hidden="true">↗</span>
           </a>
           {p.role === 'guest'
-            ? <div style="display:flex;gap:8px"><a class="btn btn--ghost" href="/registro">Registrarse</a><a class="btn" href="/ingresar">Ingresar</a></div>
+            ? <div style="display:flex;gap:8px"><a class="btn btn--ghost hdr-reg" href="/registro">Registrarse</a><a class="btn" href="/ingresar">Ingresar</a></div>
             : <form method="post" action="/salir" style="margin:0;display:flex;gap:12px;align-items:center">
                 <span class="user-chip">{roleLabel(p.role)}</span>
                 <button class="btn btn--ghost" type="submit">Salir</button>
               </form>}
+          {/* Menú del celular: en pantallas chicas el menú de arriba no entra */}
+          <details class="mnav">
+            <summary class="mnav__btn" aria-label="Abrir menú">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg>
+            </summary>
+            <div class="mnav__panel" role="navigation" aria-label="Menú">
+              <a href="/">Inicio</a>
+              <a href="/avisos">Avisos</a>
+              <a href="/buscar?nuevos=1">Nuevos ingresos</a>
+              <a href="/#contacto">Contacto</a>
+              <a class="mnav__orders" href="https://pedidoskonecta.com.ar" target="_blank" rel="noopener">Ir a plataforma de pedidos ↗</a>
+              {p.role === 'guest'
+                ? <a class="mnav__reg" href="/registro">Registrarse</a>
+                : <span class="mnav__who">Ingresaste como {roleLabel(p.role)}</span>}
+            </div>
+          </details>
         </div>
       </header>
       <main>{p.children}</main>

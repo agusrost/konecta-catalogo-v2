@@ -119,4 +119,12 @@
     input.addEventListener('blur', () => setTimeout(hide, 120));
     input.addEventListener('focus', () => { if (items.length && input.value.trim().length >= 2) { list.hidden = false; input.setAttribute('aria-expanded', 'true'); } });
   });
+
+  // ---------- Menú del celular: se cierra al tocar afuera, al elegir una opción o con Esc ----------
+  const mnav = document.querySelector('.mnav');
+  if (mnav) {
+    document.addEventListener('click', (e) => { if (mnav.open && !mnav.contains(e.target)) mnav.open = false; });
+    mnav.querySelectorAll('.mnav__panel a').forEach((a) => a.addEventListener('click', () => { mnav.open = false; }));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mnav.open = false; });
+  }
 })();

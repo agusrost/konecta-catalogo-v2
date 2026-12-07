@@ -298,3 +298,18 @@ html{scroll-behavior:smooth}
 /* Botón Buscar: mismo estilo que Registrarse */
 .search .search__btn{background:#fff;color:var(--ink);border:1px solid var(--line)}
 .search .search__btn:hover{background:var(--surface);border-color:#D1D1D6}
+
+/* Menú del celular */
+.mnav{display:none;position:relative}
+.mnav__btn{list-style:none;width:42px;height:40px;border-radius:12px;border:1px solid var(--line);background:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;color:var(--ink)}
+.mnav__btn::-webkit-details-marker{display:none}
+.mnav[open] .mnav__btn{background:var(--surface)}
+.mnav__panel{position:absolute;right:0;top:calc(100% + 10px);width:min(280px,calc(100vw - 24px));background:#fff;border:1px solid var(--line);border-radius:16px;box-shadow:0 18px 50px rgba(0,0,0,.16);padding:8px;display:flex;flex-direction:column;z-index:30}
+.mnav__panel a,.mnav__who{padding:12px 14px;border-radius:10px;color:var(--ink);text-decoration:none;font-size:15px;font-weight:500}
+.mnav__panel a:hover{background:var(--surface)}
+.mnav__orders{background:var(--ink);color:#fff!important;margin-top:6px;text-align:center;font-weight:600!important}
+.mnav__orders:hover{background:#000!important}
+.mnav__reg{border:1px solid var(--line);margin-top:6px;text-align:center;font-weight:600!important}
+.mnav__who{color:var(--muted);font-size:13px;text-align:center}
+@media (max-width:900px){ .mnav{display:block} .user-chip{display:none} }
+@media (max-width:480px){ .hdr-reg{display:none!important} }
