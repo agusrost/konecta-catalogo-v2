@@ -7,7 +7,8 @@ import {
 } from './lib/session';
 import { runSync } from './lib/sync';
 import type { Bindings, Env, Role } from './lib/types';
-import { AjustesPage, Dashboard, IngresosPage, LoginPage } from './views/config';
+import { AjustesPage, Dashboard, IngresosPage, LoginPage, NuevosPage, type ArrivalRow } from './views/config';
+import { addManualArrivals, isWeeklySlot, nextMonday6, refreshNewArrivals } from './lib/nuevos';
 import { VENCIDO_MSG, expireTemporary, registro, usersAdmin } from './routes/users';
 import { barraAdmin, homeContent, media, novedadesAdmin, parseCodes } from './routes/content';
 import { avisosAdmin, avisosPublic, serveNoticeImage } from './routes/avisos';
@@ -104,10 +105,9 @@ app.get('/config', async (c) => {
   const db = c.env.DB;
   const settings = await getSettings(db);
   const dias = Number(settings.new_arrivals_days ?? 30);
-  const since = new Date(Date.now() - dias * 86400_000).toISOString();
   const [counts, nuevos, usuarios, lastSync, runs] = await Promise.all([
     db.prepare('SELECT SUM(active = 1) AS activos, SUM(active = 0) AS bajas FROM products').first<{ activos: number; bajas: number }>(),
-    db.prepare('SELECT COUNT(*) AS n FROM products WHERE active = 1 AND is_baseline = 0 AND first_seen_at > ?').bind(since).first<{ n: number }>(),
+    db.prepare('SELECT COUNT(*) AS n FROM new_arrivals na JOIN products p ON p.sku = na.sku AND p.active = 1').first<{ n: number }>(),
     db.prepare('SELECT COUNT(*) AS n FROM users').first<{ n: number }>(),
     db.prepare("SELECT * FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<any>(),
     db.prepare('SELECT * FROM sync_runs ORDER BY id DESC LIMIT 10').all<any>(),
@@ -129,6 +129,36 @@ app.post('/config/sync', async (c) => {
       : `Sincronizado: ${r.total} productos · ${r.nuevos} nuevos · ${r.reposiciones} reposiciones · ${r.actualizaciones} cambios · ${r.bajas} bajas.`
     : `Error al sincronizar: ${r.error}`;
   return c.redirect(`${volver}?ok=${encodeURIComponent(msg)}`);
+});
+
+// ---------- Nuevos ingresos (lista semanal) ----------
+app.get('/config/nuevos', async (c) => {
+  const db = c.env.DB;
+  const st = await getSettings(db);
+  const { results } = await db.prepare(`SELECT na.sku, na.first_seen, na.source, p.description, p.active
+    FROM new_arrivals na LEFT JOIN products p ON p.sku = na.sku ORDER BY na.first_seen DESC, na.sku`).all<ArrivalRow>();
+  const msg = c.req.query('ok'); const error = c.req.query('error');
+  return c.html(<NuevosPage rows={results} days={Number(st.new_arrivals_days ?? 60)} updatedAt={st.new_arrivals_updated_at ?? ''}
+    next={nextMonday6()} msg={msg ? decodeURIComponent(msg) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
+});
+app.post('/config/nuevos/actualizar', async (c) => {
+  const r = await refreshNewArrivals(c.env.DB);
+  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Actualizado: ${r.added} códigos nuevos agregados, ${r.removed} pasaron los ${r.days} días y salieron. Quedan ${r.total}.`));
+});
+app.post('/config/nuevos/agregar', async (c) => {
+  const b = await c.req.parseBody();
+  const codes = String(b.codigos ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 300);
+  const d = String(b.desde ?? '');
+  const since = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00.000Z` : new Date().toISOString();
+  if (!codes.length) return c.redirect('/config/nuevos?error=' + encodeURIComponent('Escribí al menos un código.'));
+  const r = await addManualArrivals(c.env.DB, codes, since);
+  const msg = `Agregados ${r.added.length}.` + (r.missing.length ? ` No están en el catálogo: ${r.missing.join(', ')}.` : '');
+  return c.redirect('/config/nuevos?' + (r.added.length ? 'ok=' : 'error=') + encodeURIComponent(msg));
+});
+app.post('/config/nuevos/quitar', async (c) => {
+  const sku = String((await c.req.parseBody()).sku ?? '');
+  await c.env.DB.prepare('DELETE FROM new_arrivals WHERE sku = ?').bind(sku).run();
+  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Se quitó ${sku} del apartado.`));
 });
 
 app.get('/config/ingresos', async (c) => {
@@ -307,9 +337,12 @@ app.get('/buscar', async (c) => {
 
 export default {
   fetch: app.fetch,
-  async scheduled(_event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
+  async scheduled(event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
     // Se despierta cada hora y sincroniza solo si pasó el tiempo elegido en Ajustes desde la última vez
     ctx.waitUntil((async () => {
+      const weekly = isWeeklySlot(new Date(event.scheduledTime));
+      // Lunes 6:00: primero se sincroniza (para tomar lo último de Zeus) y después se arma la lista de nuevos ingresos
+      if (weekly) { await runSync(env, 'cron'); await refreshNewArrivals(env.DB); return; }
       const every = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'sync_every_hours'").first<{ value: string }>())?.value ?? 3);
       const last = await env.DB.prepare("SELECT started_at FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<{ started_at: string }>();
       const elapsedH = last ? (Date.now() - Date.parse(last.started_at)) / 3600_000 : Infinity;

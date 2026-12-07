@@ -1,6 +1,7 @@
 import { normSku } from './sync';
 import type { Role } from './types';
 import { listFor, pickPrice } from './prices';
+import { newArrivalSkus } from './nuevos';
 
 export type CatalogItem = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
@@ -22,8 +23,7 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
   const s = await settings(db);
   const limit = Math.min(60, Math.max(1, opts.limit ?? 24));
   const page = Math.max(1, opts.page ?? 1);
-  const newDays = Number(s.new_arrivals_days ?? 30);
-  const newSince = new Date(Date.now() - newDays * 86400_000).toISOString();
+  const nuevos = await newArrivalSkus(db);
 
   const where = ['active = 1'];
   const binds: unknown[] = [];
@@ -36,7 +36,8 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
     where.push('sku_norm IN (SELECT value FROM json_each(?))');
     binds.push(JSON.stringify(opts.codigos.map(normSku)));
   }
-  if (opts.onlyNew) { where.push('is_baseline = 0 AND first_seen_at > ?'); binds.push(newSince); order = 'first_seen_at DESC, sku'; }
+  // Nuevos ingresos: la lista semanal (lunes 6:00), del más reciente al más viejo
+  if (opts.onlyNew) { where.push('sku IN (SELECT sku FROM new_arrivals)'); order = '(SELECT first_seen FROM new_arrivals na WHERE na.sku = products.sku) DESC, sku'; }
   const q = (opts.q ?? '').trim();
   if (q) {
     const n = normSku(q);
@@ -58,7 +59,7 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
     sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
     grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
     price: pickPrice(list, p),
-    isNew: !p.is_baseline && p.first_seen_at > newSince,
+    isNew: nuevos.has(p.sku),
     firstSeen: p.first_seen_at,
   }));
   return { total: total?.n ?? 0, page, limit, items };
@@ -144,13 +145,13 @@ const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCa
 export const anchorOf = (...parts: string[]) => parts.map(slug).join('--');
 
 export async function catalogSections(db: D1Database, role: Role): Promise<{ sections: CatalogSection[]; total: number }> {
-  const [tree, s, rows] = await Promise.all([
+  const [tree, s, rows, nuevos] = await Promise.all([
     indexTree(db),
     settings(db),
     db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY sku').all<Row>(),
+    newArrivalSkus(db),
   ]);
   const list = listFor(role, s);
-  const newSince = new Date(Date.now() - Number(s.new_arrivals_days ?? 30) * 86400_000).toISOString();
   const bucket = new Map<string, CatalogItem[]>();
   for (const p of rows.results) {
     if (HIDDEN_GROUPS.includes(p.grupo ?? '')) continue;
@@ -159,7 +160,7 @@ export async function catalogSections(db: D1Database, role: Role): Promise<{ sec
     bucket.get(k)!.push({
       sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
       grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
-      price: pickPrice(list, p), isNew: !p.is_baseline && p.first_seen_at > newSince, firstSeen: p.first_seen_at,
+      price: pickPrice(list, p), isNew: nuevos.has(p.sku), firstSeen: p.first_seen_at,
     });
   }
   let total = 0;

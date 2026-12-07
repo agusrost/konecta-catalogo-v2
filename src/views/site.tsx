@@ -255,10 +255,11 @@ export const SearchView = (p: { role: Role; q: string; familia?: string; grupo?:
           <div class="catalog__main">
             {crumbs.length > 1 && <p class="crumbs">{crumbs.join(' › ')}</p>}
             <div class="section__head"><h2 class="fit" data-min="18">{title}</h2><span class="card__sku">{p.total.toLocaleString('es-AR')} productos</span></div>
+            {p.nuevos && <p class="muted-line">Códigos que ingresaron en los últimos dos meses, del más reciente al más viejo. Se actualiza todos los lunes.</p>}
             {(p.grupo || p.familia) && <p class="dl-row"><a href={`/catalogo/pdf?${pdfQs}`}>Descargar esta sección en PDF ↓</a></p>}
             {p.items.length
               ? <div class="grid grid--3">{p.items.map((it) => <ProductCard item={it} role={p.role} />)}</div>
-              : <p class="empty">No encontramos productos. Probá con el código o con otra palabra.</p>}
+              : <p class="empty">{p.nuevos ? 'Todavía no hay nuevos ingresos para mostrar. Se actualiza todos los lunes.' : 'No encontramos productos. Probá con el código o con otra palabra.'}</p>}
         {pages > 1 && (
           <nav class="pager" aria-label="Páginas">
             {p.page > 1 && <a class="btn btn--ghost" href={qs(p.page - 1)}>← Anterior</a>}

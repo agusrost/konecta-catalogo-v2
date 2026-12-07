@@ -292,3 +292,5 @@ html{scroll-behavior:smooth}
   .cat__dl::-webkit-scrollbar{display:none}
   .cat__new{margin-left:0}
 }
+
+.muted-line{color:var(--muted);font-size:14px;margin:-6px 0 16px}

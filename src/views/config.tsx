@@ -46,6 +46,7 @@ export const Shell = (p: { tab: string; children: any; msg?: string }) => (
         <a href="/config/novedades" class={p.tab === 'novedades' ? 'on' : ''}>Novedades</a>
         <a href="/config/avisos" class={p.tab === 'avisos' ? 'on' : ''}>Avisos</a>
         <a href="/config/barra" class={p.tab === 'barra' ? 'on' : ''}>Barra superior</a>
+        <a href="/config/nuevos" class={p.tab === 'nuevos' ? 'on' : ''}>Nuevos ingresos</a>
         <a href="/config/ingresos" class={p.tab === 'ingresos' ? 'on' : ''}>Ingresos y cambios</a>
         <a href="/config/ajustes" class={p.tab === 'ajustes' ? 'on' : ''}>Ajustes</a>
       </nav>
@@ -53,6 +54,57 @@ export const Shell = (p: { tab: string; children: any; msg?: string }) => (
       {p.children}
     </div>
   </Layout>
+);
+
+// ---------- Nuevos ingresos (lista semanal) ----------
+export type ArrivalRow = { sku: string; first_seen: string; source: string; description: string | null; active: number | null };
+const fdate = (iso: string) => iso ? new Date(iso).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric' }) : '–';
+const fdatetime = (iso: string) => iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '';
+
+export const NuevosPage = (p: { rows: ArrivalRow[]; days: number; updatedAt: string; next: string; msg?: string; error?: string }) => (
+  <Shell tab="nuevos" msg={p.msg}>
+    <h1>Nuevos ingresos</h1>
+    <p class="muted">Es el apartado "Nuevos ingresos" del catálogo: los códigos nuevos de los últimos {p.days} días, del más reciente al más viejo.
+      Se actualiza solo <b>todos los lunes a las 6:00</b> con los códigos que aparecieron por primera vez en Zeus (por ejemplo, al ingresar una importación).
+      Los que pasan los {p.days} días salen solos.</p>
+    {p.error && <div class="err">{p.error}</div>}
+    <div class="grid2">
+      <div class="card">
+        <h2>Actualización semanal</h2>
+        <p>Última: <b>{p.updatedAt ? fdatetime(p.updatedAt) : 'todavía no se hizo'}</b><br />Próxima: <b>{fdatetime(p.next)}</b></p>
+        <form method="post" action="/config/nuevos/actualizar"><button class="btn" type="submit">Actualizar ahora</button></form>
+        <p class="muted" style="margin-top:8px">El período de {p.days} días se cambia en Ajustes.</p>
+      </div>
+      <div class="card">
+        <h2>Agregar códigos a mano</h2>
+        <form method="post" action="/config/nuevos/agregar">
+          <label for="codes">Códigos (separados por coma, espacio o renglón)</label>
+          <textarea id="codes" name="codigos" rows={3} placeholder="17261, 14050, 18001-E"></textarea>
+          <label for="since">Ingresaron el</label>
+          <input id="since" name="desde" type="date" />
+          <p><button class="btn" type="submit">Agregar</button></p>
+        </form>
+        <p class="muted">Sirve para códigos que ingresaron antes de que funcionara el catálogo nuevo, o para destacar alguno. Si no ponés fecha, cuenta desde hoy.</p>
+      </div>
+    </div>
+    <div class="card">
+      <h2>En el apartado ahora ({p.rows.length})</h2>
+      {p.rows.length ? (
+        <table>
+          <thead><tr><th>Código</th><th>Producto</th><th>Nuevo desde</th><th>Origen</th><th></th></tr></thead>
+          <tbody>{p.rows.map((r) => (
+            <tr>
+              <td><b>{r.sku}</b></td>
+              <td>{r.description ?? '–'}{r.active === 0 && <span class="tag baja" style="margin-left:6px">Sin stock / baja</span>}</td>
+              <td>{fdate(r.first_seen)}</td>
+              <td>{r.source === 'manual' ? 'Agregado a mano' : 'Automático'}</td>
+              <td><form method="post" action={`/config/nuevos/quitar`}><input type="hidden" name="sku" value={r.sku} /><button class="btn ghost" type="submit">Quitar</button></form></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      ) : <p class="muted">Todavía no hay códigos. Los nuevos se detectan comparando cada sincronización con la anterior; la primera carga del catálogo quedó como base, así que los que ingresaron antes se pueden agregar a mano.</p>}
+    </div>
+  </Shell>
 );
 
 export const Dashboard = (p: { stats: Stats; runs: Run[]; msg?: string }) => {
