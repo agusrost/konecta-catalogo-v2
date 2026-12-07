@@ -39,7 +39,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
         <div class="wrap">
           <a class="header__logo" href="/"><img src="/img/konecta-oscuro.png" alt="Konecta Repuestos" width="175" height="28" /></a>
           <nav aria-label="Principal">
-            <a href="/indice">Índice</a>
+            <a href="/">Inicio</a>
             <a href="/avisos">Avisos</a>
             <a href="/buscar?nuevos=1">Nuevos ingresos</a>
             <a href="/#contacto">Contacto</a>
@@ -130,7 +130,7 @@ export const SearchBox = (p: { q?: string; big?: boolean }) => (
     <label class="sr-only" for="q">Buscar repuestos</label>
     <input id="q" name="q" value={p.q ?? ''} placeholder="Código o repuesto" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sug" />
     <ul class="sug" id="sug" role="listbox" hidden></ul>
-    <button class="btn" type="submit">Buscar</button>
+    <button class="btn btn--ghost search__btn" type="submit">Buscar</button>
   </form>
 );
 
@@ -180,7 +180,6 @@ export const CatalogHome = (p: { role: Role; sections: CatalogSection[]; total: 
                   <a class="dlbtn" href="/catalogo/pdf">{Icon.download} Catálogo en PDF</a>
                   <a class="dlbtn" href="/catalogo/pdf?precios=no">{Icon.download} Descargar PDF sin precios</a>
                 </>}
-                <a class="cat__new" href="/buscar?nuevos=1">Nuevos ingresos →</a>
               </div>
             </div>
             <div id="todo" class="cat__head">

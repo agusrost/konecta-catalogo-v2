@@ -294,3 +294,7 @@ html{scroll-behavior:smooth}
 }
 
 .muted-line{color:var(--muted);font-size:14px;margin:-6px 0 16px}
+
+/* Botón Buscar: mismo estilo que Registrarse */
+.search .search__btn{background:#fff;color:var(--ink);border:1px solid var(--line)}
+.search .search__btn:hover{background:var(--surface);border-color:#D1D1D6}
