@@ -21,6 +21,16 @@ import { CatalogHome, ContactView, IndexPage, LoginView, SearchView, SitePage } 
 
 const app = new Hono<Env>();
 
+// www.konecta.com.ar -> konecta.com.ar (una sola dirección, así la sesión no se separa entre las dos)
+app.use('*', async (c, next) => {
+  const url = new URL(c.req.url);
+  if (url.hostname === 'www.konecta.com.ar') {
+    url.hostname = 'konecta.com.ar';
+    return c.redirect(url.toString(), 301);
+  }
+  await next();
+});
+
 app.use('*', secureHeaders({
   // no-referrer haría que el navegador mande Origin: null en los formularios
   referrerPolicy: 'strict-origin-when-cross-origin',

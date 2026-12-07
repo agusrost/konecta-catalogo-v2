@@ -4,6 +4,14 @@
   "main": "src/index.tsx",
   "compatibility_date": "2025-11-01",
   "assets": { "directory": "public" },
+  // Dominio propio. Los registros A de konecta.com.ar y www siguen en Cloudflare (nube naranja):
+  // estas rutas hacen que los atienda el catálogo nuevo. Para volver a Replit alcanza con sacarlas.
+  "routes": [
+    { "pattern": "konecta.com.ar/*", "zone_name": "konecta.com.ar" },
+    { "pattern": "www.konecta.com.ar/*", "zone_name": "konecta.com.ar" }
+  ],
+  // Se mantiene también la dirección de prueba *.workers.dev
+  "workers_dev": true,
   "d1_databases": [
     {
       "binding": "DB",
