@@ -20,7 +20,7 @@ export const AvisosAdminPage = (p: { items: NoticeRow[]; msg?: string; error?: s
     <h1>Avisos</h1>
     <p class="muted">Publicaciones en PDF que aparecen en la sección Avisos del catálogo: listados de cambios de precios, comunicados y noticias. Los clientes las pueden ver página por página o descargar el PDF.</p>
     {p.error && <div class="err">{p.error}</div>}
-    <form id="pdf-form" data-max-pages="40" data-width="1240" class="card" method="post" action="/config/avisos" enctype="multipart/form-data">
+    <form id="pdf-form" data-max-pages="40" data-width="1240" class="card" method="post" action="/konconfig/avisos" enctype="multipart/form-data">
       <h2>Publicar aviso</h2>
       <div class="row">
         <div style="flex:2"><label for="title">Título</label><input id="title" name="title" maxlength={140} required placeholder="Ej.: Lista de precios actualizada · diciembre" /></div>
@@ -53,7 +53,7 @@ export const AvisosAdminPage = (p: { items: NoticeRow[]; msg?: string; error?: s
               <td><b>{n.title}</b><div class="muted">{n.pages} {n.pages === 1 ? 'página' : 'páginas'}{n.xlsx_key ? ' · con Excel' : ''}{n.active ? '' : ' · oculto'}</div></td>
               <td>{CAT[n.category]}</td>
               <td>
-                <form method="post" action={`/config/avisos/${n.id}/visibilidad`} style="margin:0;display:flex;gap:6px">
+                <form method="post" action={`/konconfig/avisos/${n.id}/visibilidad`} style="margin:0;display:flex;gap:6px">
                   <label class="sr-only" for={`v${n.id}`}>Quién lo ve</label>
                   <select id={`v${n.id}`} name="visibility" style="padding:6px 8px;font-size:13px">{Object.entries(VISL).map(([k, v]) => <option value={k} selected={n.visibility === k}>{v}</option>)}</select>
                   <button class="btn" type="submit" style="padding:6px 10px;font-size:13px">OK</button>
@@ -62,10 +62,10 @@ export const AvisosAdminPage = (p: { items: NoticeRow[]; msg?: string; error?: s
               <td class="muted">{fmt(n.published_at)}</td>
               <td style="white-space:nowrap">
                 <a href={`/avisos/${n.id}`} target="_blank" rel="noopener">Ver</a>{' · '}
-                <form method="post" action={`/config/avisos/${n.id}/estado`} style="display:inline;margin:0">
+                <form method="post" action={`/konconfig/avisos/${n.id}/estado`} style="display:inline;margin:0">
                   <button type="submit" style="background:none;border:0;color:var(--ink);cursor:pointer;font:inherit;padding:0;text-decoration:underline">{n.active ? 'Ocultar' : 'Mostrar'}</button>
                 </form>{' · '}
-                <form method="post" action={`/config/avisos/${n.id}/borrar`} style="display:inline;margin:0">
+                <form method="post" action={`/konconfig/avisos/${n.id}/borrar`} style="display:inline;margin:0">
                   <button type="submit" style="background:none;border:0;color:var(--red);cursor:pointer;font:inherit;padding:0">Borrar</button>
                 </form>
               </td>

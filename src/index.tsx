@@ -63,13 +63,16 @@ app.use('*', async (c, next) => {
 // La ruta vieja del panel no existe en la versión nueva
 app.all('/adminkon2025/*', (c) => c.notFound());
 app.all('/adminkon2025', (c) => c.notFound());
+// /config dejó de ser la dirección del panel (ahora es /konconfig)
+app.all('/config/*', (c) => c.notFound());
+app.all('/config', (c) => c.notFound());
 
-// ---------- Panel /config ----------
+// ---------- Panel /konconfig ----------
 const ADMIN_LOCK_MSG = 'Demasiados intentos fallidos. Probá de nuevo en 15 minutos.';
 
-app.get('/config/login', (c) => c.redirect('/config'));
+app.get('/konconfig/login', (c) => c.redirect('/konconfig'));
 
-app.post('/config/login', async (c) => {
+app.post('/konconfig/login', async (c) => {
   if (!sameOrigin(c)) return c.text('Origen no permitido', 403);
   if (await isLockedOut(c, 'admin')) return c.html(<LoginPage error={ADMIN_LOCK_MSG} />, 429);
   const body = await c.req.parseBody();
@@ -84,15 +87,15 @@ app.post('/config/login', async (c) => {
   }
   await clearFailures(c, 'admin');
   await createSession(c, 'admin', null);
-  return c.redirect('/config');
+  return c.redirect('/konconfig');
 });
 
-app.post('/config/logout', async (c) => {
+app.post('/konconfig/logout', async (c) => {
   await destroySession(c, 'admin');
-  return c.redirect('/config');
+  return c.redirect('/konconfig');
 });
 
-// Todo lo que cuelga de /config exige sesión de administrador
+// Todo lo que cuelga de /konconfig exige sesión de administrador
 const requireAdmin = async (c: any, next: () => Promise<void>) => {
   const s = await readSession(c, 'admin');
   if (!s) {
@@ -103,8 +106,8 @@ const requireAdmin = async (c: any, next: () => Promise<void>) => {
   c.header('Cache-Control', 'no-store');
   await next();
 };
-app.use('/config', requireAdmin);
-app.use('/config/*', requireAdmin);
+app.use('/konconfig', requireAdmin);
+app.use('/konconfig/*', requireAdmin);
 app.use('/api/admin/*', requireAdmin);
 
 const getSettings = async (db: D1Database) => {
@@ -112,7 +115,7 @@ const getSettings = async (db: D1Database) => {
   return Object.fromEntries(results.map((r) => [r.key, r.value]));
 };
 
-app.get('/config', async (c) => {
+app.get('/konconfig', async (c) => {
   const db = c.env.DB;
   const settings = await getSettings(db);
   const dias = Number(settings.new_arrivals_days ?? 30);
@@ -131,8 +134,8 @@ app.get('/config', async (c) => {
   />);
 });
 
-app.post('/config/sync', async (c) => {
-  const volver = (await c.req.parseBody()).volver === 'ajustes' ? '/config/ajustes' : '/config';
+app.post('/konconfig/sync', async (c) => {
+  const volver = (await c.req.parseBody()).volver === 'ajustes' ? '/konconfig/ajustes' : '/konconfig';
   const r = await runSync(c.env, 'manual');
   const msg = r.ok
     ? r.firstLoad
@@ -143,7 +146,7 @@ app.post('/config/sync', async (c) => {
 });
 
 // ---------- Nuevos ingresos (lista semanal) ----------
-app.get('/config/nuevos', async (c) => {
+app.get('/konconfig/nuevos', async (c) => {
   const db = c.env.DB;
   const st = await getSettings(db);
   const [{ results }, excl] = await Promise.all([
@@ -155,27 +158,27 @@ app.get('/config/nuevos', async (c) => {
   return c.html(<NuevosPage rows={results} excluded={excl.results.map((r) => r.sku)} days={Number(st.new_arrivals_days ?? 60)} updatedAt={st.new_arrivals_updated_at ?? ''}
     next={nextMonday6()} msg={msg ? decodeURIComponent(msg) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
 });
-app.post('/config/nuevos/actualizar', async (c) => {
+app.post('/konconfig/nuevos/actualizar', async (c) => {
   const r = await refreshNewArrivals(c.env.DB);
-  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Actualizado: ${r.added} códigos nuevos agregados, ${r.removed} pasaron los ${r.days} días y salieron. Quedan ${r.total}.`));
+  return c.redirect('/konconfig/nuevos?ok=' + encodeURIComponent(`Actualizado: ${r.added} códigos nuevos agregados, ${r.removed} pasaron los ${r.days} días y salieron. Quedan ${r.total}.`));
 });
-app.post('/config/nuevos/agregar', async (c) => {
+app.post('/konconfig/nuevos/agregar', async (c) => {
   const b = await c.req.parseBody();
   const codes = String(b.codigos ?? '').split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean).slice(0, 300);
   const d = String(b.desde ?? '');
   const since = /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d}T12:00:00.000Z` : new Date().toISOString();
-  if (!codes.length) return c.redirect('/config/nuevos?error=' + encodeURIComponent('Escribí al menos un código.'));
+  if (!codes.length) return c.redirect('/konconfig/nuevos?error=' + encodeURIComponent('Escribí al menos un código.'));
   const r = await addManualArrivals(c.env.DB, codes, since);
   const msg = `Agregados ${r.added.length}.` + (r.missing.length ? ` No están en el catálogo: ${r.missing.join(', ')}.` : '');
-  return c.redirect('/config/nuevos?' + (r.added.length ? 'ok=' : 'error=') + encodeURIComponent(msg));
+  return c.redirect('/konconfig/nuevos?' + (r.added.length ? 'ok=' : 'error=') + encodeURIComponent(msg));
 });
-app.post('/config/nuevos/quitar', async (c) => {
+app.post('/konconfig/nuevos/quitar', async (c) => {
   const sku = String((await c.req.parseBody()).sku ?? '');
   await removeArrival(c.env.DB, sku);
-  return c.redirect('/config/nuevos?ok=' + encodeURIComponent(`Se quitó ${sku}. No vuelve a aparecer solo; si lo querés de nuevo, agregalo a mano.`));
+  return c.redirect('/konconfig/nuevos?ok=' + encodeURIComponent(`Se quitó ${sku}. No vuelve a aparecer solo; si lo querés de nuevo, agregalo a mano.`));
 });
 
-app.get('/config/ingresos', async (c) => {
+app.get('/konconfig/ingresos', async (c) => {
   const kinds = ['nuevo', 'reposicion', 'actualizacion', 'baja'];
   const kind = kinds.includes(c.req.query('tipo') ?? '') ? c.req.query('tipo')! : 'nuevo';
   const { results } = await c.env.DB.prepare(`
@@ -185,14 +188,14 @@ app.get('/config/ingresos', async (c) => {
   return c.html(<IngresosPage events={results} kind={kind} />);
 });
 
-app.get('/config/ajustes', async (c) => {
+app.get('/konconfig/ajustes', async (c) => {
   const ok = c.req.query('ok');
   const lastSync = await c.env.DB.prepare("SELECT * FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<any>();
   return c.html(<AjustesPage settings={await getSettings(c.env.DB)} lastSync={lastSync}
     msg={ok ? (ok === '1' ? 'Ajustes guardados.' : decodeURIComponent(ok)) : undefined} />);
 });
 
-app.post('/config/ajustes', async (c) => {
+app.post('/konconfig/ajustes', async (c) => {
   const b = await c.req.parseBody();
   const list = (v: unknown) => (['1', '2'].includes(String(v)) ? String(v) : '1');
   const days = Math.min(365, Math.max(1, Number(b.new_arrivals_days) || 30));
@@ -203,16 +206,16 @@ app.post('/config/ajustes', async (c) => {
     c.env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'new_arrivals_days'").bind(String(days)),
     c.env.DB.prepare("INSERT INTO settings (key, value) VALUES ('sync_every_hours', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").bind(every),
   ]);
-  return c.redirect('/config/ajustes?ok=1');
+  return c.redirect('/konconfig/ajustes?ok=1');
 });
 
-app.route('/config/usuarios', usersAdmin);
+app.route('/konconfig/usuarios', usersAdmin);
 app.route('/registro', registro);
 
-app.route('/config/novedades', novedadesAdmin);
-app.route('/config/equipo', equipoAdmin);
-app.route('/config/barra', barraAdmin);
-app.route('/config/avisos', avisosAdmin);
+app.route('/konconfig/novedades', novedadesAdmin);
+app.route('/konconfig/equipo', equipoAdmin);
+app.route('/konconfig/barra', barraAdmin);
+app.route('/konconfig/avisos', avisosAdmin);
 app.route('/avisos', avisosPublic);
 app.get('/equipo', async (c) => {
   const [content, members] = await Promise.all([homeContent(c.env.DB), activeMembers(c.env.DB)]);

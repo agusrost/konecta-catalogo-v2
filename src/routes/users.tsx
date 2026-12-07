@@ -36,7 +36,7 @@ export async function expireTemporary(db: D1Database, userId?: number) {
     .bind(...(userId === undefined ? [nowIso()] : [nowIso(), userId])).run();
 }
 
-// ---------- Panel: /config/usuarios (protegido por requireAdmin en index) ----------
+// ---------- Panel: /konconfig/usuarios (protegido por requireAdmin en index) ----------
 export const usersAdmin = new Hono<Env>();
 
 usersAdmin.get('/', async (c) => {
@@ -65,7 +65,7 @@ usersAdmin.get('/', async (c) => {
 });
 
 const back = (c: Context<Env>, msg: string, vista = 'pendientes') =>
-  c.redirect(`/config/usuarios?vista=${vista}&ok=${encodeURIComponent(msg)}`);
+  c.redirect(`/konconfig/usuarios?vista=${vista}&ok=${encodeURIComponent(msg)}`);
 
 usersAdmin.post('/:id{[0-9]+}/aprobar', async (c) => {
   const id = Number(c.req.param('id'));
@@ -247,7 +247,7 @@ usersAdmin.post('/:id{[0-9]+}', async (c) => {
   if (!activo) stmts.push(c.env.DB.prepare("DELETE FROM sessions WHERE kind = 'user' AND user_id = ?").bind(id));
   await c.env.DB.batch(stmts);
   await logAction(c, 'editar', id, newPass ? 'con cambio de contraseña' : '');
-  return c.redirect(`/config/usuarios/${id}?ok=1`);
+  return c.redirect(`/konconfig/usuarios/${id}?ok=1`);
 });
 
 // ---------- Registro público ----------

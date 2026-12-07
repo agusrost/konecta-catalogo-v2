@@ -24,7 +24,7 @@ const isPng = (f: File) => startsWith(f, [0x89, 0x50, 0x4e, 0x47]);
 const isWebp = async (f: File) =>
   (await startsWith(f, [0x52, 0x49, 0x46, 0x46])) && new TextDecoder().decode(await f.slice(8, 12).arrayBuffer()) === 'WEBP';
 
-// ---------- Panel: /config/avisos ----------
+// ---------- Panel: /konconfig/avisos ----------
 export const avisosAdmin = new Hono<Env>();
 
 const listAll = async (db: D1Database) =>
@@ -85,19 +85,19 @@ avisosAdmin.post('/', async (c) => {
   await c.env.DB.prepare(`INSERT INTO notices (batch_id, title, category, summary, visibility, pdf_key, pdf_name, pages, page_keys, width, height, active, published_at, created_at, xlsx_key, xlsx_name)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`).bind(batch, title, category, summary, visibility, pdfKey, pdfName,
     images.length, JSON.stringify(keys), Number.isFinite(w) ? w : null, Number.isFinite(h) ? h : null, published, nowIso(), xlsxKey, xlsxName).run();
-  return c.redirect(`/config/avisos?ok=${encodeURIComponent(`"${title}" publicado.`)}`);
+  return c.redirect(`/konconfig/avisos?ok=${encodeURIComponent(`"${title}" publicado.`)}`);
 });
 
 avisosAdmin.post('/:id{[0-9]+}/estado', async (c) => {
   await c.env.DB.prepare('UPDATE notices SET active = 1 - active WHERE id = ?').bind(Number(c.req.param('id'))).run();
-  return c.redirect('/config/avisos');
+  return c.redirect('/konconfig/avisos');
 });
 
 avisosAdmin.post('/:id{[0-9]+}/visibilidad', async (c) => {
   const v = String((await c.req.parseBody()).visibility ?? '');
   if ((VIS as readonly string[]).includes(v))
     await c.env.DB.prepare('UPDATE notices SET visibility = ? WHERE id = ?').bind(v, Number(c.req.param('id'))).run();
-  return c.redirect(`/config/avisos?ok=${encodeURIComponent('Visibilidad actualizada.')}`);
+  return c.redirect(`/konconfig/avisos?ok=${encodeURIComponent('Visibilidad actualizada.')}`);
 });
 
 avisosAdmin.post('/:id{[0-9]+}/borrar', async (c) => {
@@ -106,7 +106,7 @@ avisosAdmin.post('/:id{[0-9]+}/borrar', async (c) => {
     await c.env.FILES.delete([n.pdf_key, ...(JSON.parse(n.page_keys) as string[]), ...(n.xlsx_key ? [n.xlsx_key] : [])]);
     await c.env.DB.prepare('DELETE FROM notices WHERE id = ?').bind(Number(c.req.param('id'))).run();
   }
-  return c.redirect(`/config/avisos?ok=${encodeURIComponent('Aviso borrado.')}`);
+  return c.redirect(`/konconfig/avisos?ok=${encodeURIComponent('Aviso borrado.')}`);
 });
 
 // ---------- Público: /avisos ----------

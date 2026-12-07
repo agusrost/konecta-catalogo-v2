@@ -8,7 +8,7 @@ export const LoginPage = (p: { error?: string; username?: string }) => (
         <h1>Configuración</h1>
         <p class="muted">Acceso restringido al equipo de Konecta.</p>
         {p.error && <div class="err">{p.error}</div>}
-        <form method="post" action="/config/login" autocomplete="on">
+        <form method="post" action="/konconfig/login" autocomplete="on">
           <label for="u">Usuario</label>
           <input id="u" name="username" required autocomplete="username" value={p.username ?? ''} />
           <label for="p">Contraseña</label>
@@ -37,19 +37,19 @@ export const Shell = (p: { tab: string; children: any; msg?: string }) => (
   <Layout title="Configuración · Konecta">
     <div class="top">
       <img src="/img/konecta-blanco.png" alt="Konecta Repuestos" />
-      <form method="post" action="/config/logout"><button class="btn ghost" type="submit">Cerrar sesión</button></form>
+      <form method="post" action="/konconfig/logout"><button class="btn ghost" type="submit">Cerrar sesión</button></form>
     </div>
     <div class="wrap">
       <nav class="tabs">
-        <a href="/config" class={p.tab === 'inicio' ? 'on' : ''}>Resumen</a>
-        <a href="/config/usuarios" class={p.tab === 'usuarios' ? 'on' : ''}>Usuarios</a>
-        <a href="/config/novedades" class={p.tab === 'novedades' ? 'on' : ''}>Novedades</a>
-        <a href="/config/avisos" class={p.tab === 'avisos' ? 'on' : ''}>Avisos</a>
-        <a href="/config/barra" class={p.tab === 'barra' ? 'on' : ''}>Barra superior</a>
-        <a href="/config/equipo" class={p.tab === 'equipo' ? 'on' : ''}>Nuestro equipo</a>
-        <a href="/config/nuevos" class={p.tab === 'nuevos' ? 'on' : ''}>Nuevos ingresos</a>
-        <a href="/config/ingresos" class={p.tab === 'ingresos' ? 'on' : ''}>Ingresos y cambios</a>
-        <a href="/config/ajustes" class={p.tab === 'ajustes' ? 'on' : ''}>Ajustes</a>
+        <a href="/konconfig" class={p.tab === 'inicio' ? 'on' : ''}>Resumen</a>
+        <a href="/konconfig/usuarios" class={p.tab === 'usuarios' ? 'on' : ''}>Usuarios</a>
+        <a href="/konconfig/novedades" class={p.tab === 'novedades' ? 'on' : ''}>Novedades</a>
+        <a href="/konconfig/avisos" class={p.tab === 'avisos' ? 'on' : ''}>Avisos</a>
+        <a href="/konconfig/barra" class={p.tab === 'barra' ? 'on' : ''}>Barra superior</a>
+        <a href="/konconfig/equipo" class={p.tab === 'equipo' ? 'on' : ''}>Nuestro equipo</a>
+        <a href="/konconfig/nuevos" class={p.tab === 'nuevos' ? 'on' : ''}>Nuevos ingresos</a>
+        <a href="/konconfig/ingresos" class={p.tab === 'ingresos' ? 'on' : ''}>Ingresos y cambios</a>
+        <a href="/konconfig/ajustes" class={p.tab === 'ajustes' ? 'on' : ''}>Ajustes</a>
       </nav>
       {p.msg && <div class="okmsg">{p.msg}</div>}
       {p.children}
@@ -73,12 +73,12 @@ export const NuevosPage = (p: { rows: ArrivalRow[]; excluded: string[]; days: nu
       <div class="card">
         <h2>Actualización semanal</h2>
         <p>Última: <b>{p.updatedAt ? fdatetime(p.updatedAt) : 'todavía no se hizo'}</b><br />Próxima: <b>{fdatetime(p.next)}</b></p>
-        <form method="post" action="/config/nuevos/actualizar"><button class="btn" type="submit">Actualizar ahora</button></form>
+        <form method="post" action="/konconfig/nuevos/actualizar"><button class="btn" type="submit">Actualizar ahora</button></form>
         <p class="muted" style="margin-top:8px">El período de {p.days} días se cambia en Ajustes.</p>
       </div>
       <div class="card">
         <h2>Agregar códigos a mano</h2>
-        <form method="post" action="/config/nuevos/agregar">
+        <form method="post" action="/konconfig/nuevos/agregar">
           <label for="codes">Códigos (separados por coma, espacio o renglón)</label>
           <textarea id="codes" name="codigos" rows={3} placeholder="17261, 14050, 18001-E"></textarea>
           <label for="since">Ingresaron el</label>
@@ -99,7 +99,7 @@ export const NuevosPage = (p: { rows: ArrivalRow[]; excluded: string[]; days: nu
               <td>{r.description ?? '–'}{r.active === 0 && <span class="tag baja" style="margin-left:6px">Sin stock / baja</span>}</td>
               <td>{fdate(r.first_seen)}</td>
               <td>{r.source === 'manual' ? 'Agregado a mano' : 'Automático'}</td>
-              <td><form method="post" action={`/config/nuevos/quitar`}><input type="hidden" name="sku" value={r.sku} /><button class="btn ghost" type="submit">Quitar</button></form></td>
+              <td><form method="post" action={`/konconfig/nuevos/quitar`}><input type="hidden" name="sku" value={r.sku} /><button class="btn ghost" type="submit">Quitar</button></form></td>
             </tr>
           ))}</tbody>
         </table>
@@ -130,7 +130,7 @@ export const Dashboard = (p: { stats: Stats; runs: Run[]; msg?: string }) => {
               : <p class="muted">Todavía no se sincronizó. La primera carga deja todos los productos como existentes (no como nuevos).</p>}
             <p class="muted">Se ejecuta sola según la frecuencia elegida en Ajustes.</p>
           </div>
-          <form method="post" action="/config/sync" style="flex:0"><button class="btn" type="submit">Sincronizar ahora</button></form>
+          <form method="post" action="/konconfig/sync" style="flex:0"><button class="btn" type="submit">Sincronizar ahora</button></form>
         </div>
       </div>
       <div class="card">
@@ -159,7 +159,7 @@ export const IngresosPage = (p: { events: Event[]; kind: string }) => (
     <p class="muted">Detectados al comparar cada sincronización por SKU. Un producto que vuelve a tener stock o reaparece es una reposición, no un ingreso nuevo.</p>
     <nav class="tabs">
       {['nuevo', 'reposicion', 'actualizacion', 'baja'].map((k) => (
-        <a href={`/config/ingresos?tipo=${k}`} class={p.kind === k ? 'on' : ''}>{kindLabel[k]}</a>
+        <a href={`/konconfig/ingresos?tipo=${k}`} class={p.kind === k ? 'on' : ''}>{kindLabel[k]}</a>
       ))}
     </nav>
     <div class="card">
@@ -195,13 +195,13 @@ export const AjustesPage = (p: { settings: Record<string, string>; msg?: string;
           </p>
           <p class="muted" style="margin:6px 0 0">Si hiciste cambios en Zeus (precios, productos nuevos, fotos o categorías) y los necesitás ya en el catálogo, usá el botón.</p>
         </div>
-        <form method="post" action="/config/sync" style="flex:0;white-space:nowrap">
+        <form method="post" action="/konconfig/sync" style="flex:0;white-space:nowrap">
           <input type="hidden" name="volver" value="ajustes" />
           <button class="btn" type="submit">Actualizar ahora</button>
         </form>
       </div>
     </div>
-    <form method="post" action="/config/ajustes" class="card">
+    <form method="post" action="/konconfig/ajustes" class="card">
       <h2>Listas de precios por tipo de usuario</h2>
       <p class="muted">Los invitados nunca ven precios.</p>
       <div class="row">

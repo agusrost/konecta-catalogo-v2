@@ -26,7 +26,7 @@ const isWebpOrPng = async (f: File) =>
 export const parseCodes = (v: unknown) =>
   [...new Set(String(v ?? '').split(/[,;\n]+/).map((x) => x.trim().toUpperCase()).filter(Boolean))].slice(0, 30);
 
-// ---------- /config/novedades ----------
+// ---------- /konconfig/novedades ----------
 export const novedadesAdmin = new Hono<Env>();
 
 const list = async (db: D1Database) =>
@@ -100,7 +100,7 @@ novedadesAdmin.post('/', async (c) => {
   }
   await c.env.DB.batch(stmts);
   const msg = images.length === 1 ? `"${title}" importado.` : `"${title}" importado: ${images.length} flyers.`;
-  return c.redirect(`/config/novedades?ok=${encodeURIComponent(msg)}`);
+  return c.redirect(`/konconfig/novedades?ok=${encodeURIComponent(msg)}`);
 });
 
 // Códigos de cada flyer: avisa cuáles no existen en el catálogo
@@ -116,12 +116,12 @@ novedadesAdmin.post('/:id{[0-9]+}/codigos', async (c) => {
     const missing = codes.filter((_, i) => !found.has(norm[i]));
     if (missing.length) msg += ` Atención: no están en el catálogo: ${missing.join(', ')}.`;
   }
-  return c.redirect(`/config/novedades?ok=${encodeURIComponent(msg)}`);
+  return c.redirect(`/konconfig/novedades?ok=${encodeURIComponent(msg)}`);
 });
 
 novedadesAdmin.post('/:id{[0-9]+}/estado', async (c) => {
   await c.env.DB.prepare('UPDATE flyers SET active = 1 - active WHERE id = ?').bind(Number(c.req.param('id'))).run();
-  return c.redirect('/config/novedades');
+  return c.redirect('/konconfig/novedades');
 });
 
 novedadesAdmin.post('/:id{[0-9]+}/borrar', async (c) => {
@@ -134,10 +134,10 @@ novedadesAdmin.post('/:id{[0-9]+}/borrar', async (c) => {
     const left = await db.prepare('SELECT COUNT(*) AS n FROM flyers WHERE pdf_key = ?').bind(f.pdf_key).first<{ n: number }>();
     if (!left?.n) await c.env.FILES.delete(f.pdf_key);
   }
-  return c.redirect(`/config/novedades?ok=${encodeURIComponent('Flyer borrado.')}`);
+  return c.redirect(`/konconfig/novedades?ok=${encodeURIComponent('Flyer borrado.')}`);
 });
 
-// ---------- /config/barra ----------
+// ---------- /konconfig/barra ----------
 export const barraAdmin = new Hono<Env>();
 
 const listBarra = async (db: D1Database) =>
@@ -161,7 +161,7 @@ barraAdmin.post('/', async (c) => {
   if (link === undefined) return c.html(<BarraPage items={await listBarra(c.env.DB)} error="El link tiene que empezar con / o con https://" />, 400);
   await c.env.DB.prepare('INSERT INTO announcements (text, link, active, sort_order, starts_at, ends_at, created_at) VALUES (?, ?, 1, ?, ?, ?, ?)')
     .bind(text, link, Number(b.sort_order) || 0, startOfDay(dateOrNull(b.starts_at)), endOfDay(dateOrNull(b.ends_at)), nowIso()).run();
-  return c.redirect(`/config/barra?ok=${encodeURIComponent('Mensaje agregado.')}`);
+  return c.redirect(`/konconfig/barra?ok=${encodeURIComponent('Mensaje agregado.')}`);
 });
 
 barraAdmin.post('/:id{[0-9]+}', async (c) => {
@@ -169,7 +169,7 @@ barraAdmin.post('/:id{[0-9]+}', async (c) => {
   const b = await c.req.parseBody();
   if (b.op === 'borrar') {
     await c.env.DB.prepare('DELETE FROM announcements WHERE id = ?').bind(id).run();
-    return c.redirect(`/config/barra?ok=${encodeURIComponent('Mensaje borrado.')}`);
+    return c.redirect(`/konconfig/barra?ok=${encodeURIComponent('Mensaje borrado.')}`);
   }
   const text = String(b.text ?? '').trim().slice(0, 140);
   const link = cleanLink(b.link);
@@ -177,7 +177,7 @@ barraAdmin.post('/:id{[0-9]+}', async (c) => {
     return c.html(<BarraPage items={await listBarra(c.env.DB)} error="Revisá el texto y el link (tiene que empezar con / o https://)." />, 400);
   await c.env.DB.prepare('UPDATE announcements SET text = ?, link = ?, active = ?, sort_order = ?, starts_at = ?, ends_at = ? WHERE id = ?')
     .bind(text, link, b.active === '0' ? 0 : 1, Number(b.sort_order) || 0, startOfDay(dateOrNull(b.starts_at)), endOfDay(dateOrNull(b.ends_at)), id).run();
-  return c.redirect(`/config/barra?ok=${encodeURIComponent('Mensaje guardado.')}`);
+  return c.redirect(`/konconfig/barra?ok=${encodeURIComponent('Mensaje guardado.')}`);
 });
 
 // ---------- Archivos públicos (imágenes de flyers) ----------

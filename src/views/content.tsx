@@ -19,7 +19,7 @@ export const NovedadesPage = (p: { flyers: Flyer[]; msg?: string; error?: string
     <h1>Novedades (flyers)</h1>
     <p class="muted">Subí los flyers de marketing en imagen (PNG, JPG, WebP) o PDF. Podés elegir varios a la vez. Todos quedan en 1080×1920 (formato vertical 9:16) para que el carrusel se vea parejo; si alguno viene en otra proporción, se completa el fondo sin recortarlo. La portada muestra al azar hasta 7 de los activos.</p>
     {p.error && <div class="err">{p.error}</div>}
-    <form id="pdf-form" data-max-pages="20" data-normalize="1080x1920" data-allow-images="1" class="card" method="post" action="/config/novedades" enctype="multipart/form-data">
+    <form id="pdf-form" data-max-pages="20" data-normalize="1080x1920" data-allow-images="1" class="card" method="post" action="/konconfig/novedades" enctype="multipart/form-data">
       <h2>Importar flyers</h2>
       <div class="row">
         <div><label for="title">Título interno</label><input id="title" name="title" placeholder="Ej.: Ingresos diciembre" required /></div>
@@ -49,7 +49,7 @@ export const NovedadesPage = (p: { flyers: Flyer[]; msg?: string; error?: string
               {f.width && <span class="muted">{f.width}×{f.height}</span>}
               <span class="muted">Subido {fmt(f.created_at)}</span>
               {(f.starts_at || f.ends_at) && <span class="muted">Vigencia: {day(f.starts_at) || '…'} → {day(f.ends_at) || '…'}</span>}
-              <form method="post" action={`/config/novedades/${f.id}/codigos`} style="margin:0;display:flex;flex-direction:column;gap:4px">
+              <form method="post" action={`/konconfig/novedades/${f.id}/codigos`} style="margin:0;display:flex;flex-direction:column;gap:4px">
                 <label for={`c${f.id}`} style="margin:0;font-size:12px">Códigos (para "Ver en el catálogo")</label>
                 <div style="display:flex;gap:4px">
                   <input id={`c${f.id}`} name="codes" value={f.codes ?? ''} placeholder="14050, 17261" style="padding:6px 8px;font-size:13px" />
@@ -57,10 +57,10 @@ export const NovedadesPage = (p: { flyers: Flyer[]; msg?: string; error?: string
                 </div>
               </form>
               <div style="display:flex;gap:6px;flex-wrap:wrap">
-                <form method="post" action={`/config/novedades/${f.id}/estado`} style="margin:0">
+                <form method="post" action={`/konconfig/novedades/${f.id}/estado`} style="margin:0">
                   <button class="btn" type="submit" style={f.active ? ghost : small}>{f.active ? 'Pausar' : 'Activar'}</button>
                 </form>
-                <form method="post" action={`/config/novedades/${f.id}/borrar`} style="margin:0">
+                <form method="post" action={`/konconfig/novedades/${f.id}/borrar`} style="margin:0">
                   <button type="submit" style="background:none;border:0;color:var(--red);cursor:pointer;font:inherit;font-size:13px;padding:6px 4px">Borrar</button>
                 </form>
               </div>
@@ -79,7 +79,7 @@ export const BarraPage = (p: { items: Announcement[]; msg?: string; error?: stri
     <h1>Barra superior</h1>
     <p class="muted">Aparecen arriba de todo en el catálogo, rotando cada 5 segundos. Ej.: compra mínima, descuentos, envíos, feriados.</p>
     {p.error && <div class="err">{p.error}</div>}
-    <form method="post" action="/config/barra" class="card">
+    <form method="post" action="/konconfig/barra" class="card">
       <h2>Nuevo mensaje</h2>
       <div class="row">
         <div style="flex:3"><label for="text">Texto (máx. 140 caracteres)</label><input id="text" name="text" maxlength={140} required placeholder="Compra mínima $150.000 · Envíos a todo el país" /></div>
@@ -95,7 +95,7 @@ export const BarraPage = (p: { items: Announcement[]; msg?: string; error?: stri
     <div class="card">
       <h2>Mensajes cargados</h2>
       {p.items.map((a) => (
-        <form method="post" action={`/config/barra/${a.id}`} style="border-bottom:1px solid var(--line);padding:12px 0;margin:0">
+        <form method="post" action={`/konconfig/barra/${a.id}`} style="border-bottom:1px solid var(--line);padding:12px 0;margin:0">
           <div class="row">
             <div style="flex:3"><label for={`t${a.id}`}>Texto</label><input id={`t${a.id}`} name="text" maxlength={140} value={a.text} required /></div>
             <div style="flex:2"><label for={`l${a.id}`}>Link</label><input id={`l${a.id}`} name="link" value={a.link ?? ''} /></div>

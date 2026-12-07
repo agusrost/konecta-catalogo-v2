@@ -29,20 +29,20 @@ export const UsersPage = (p: {
   <Shell tab="usuarios" msg={p.msg}>
     <div class="row" style="align-items:center;margin-bottom:12px">
       <h1 style="margin:0">Usuarios</h1>
-      <div style="flex:0;white-space:nowrap"><a class="btn" href="/config/usuarios/nuevo">+ Crear usuario</a></div>
-      {p.todos === 0 && <div style="flex:0;white-space:nowrap"><a href="/config/usuarios/importar">Importar usuarios del sitio anterior</a></div>}
+      <div style="flex:0;white-space:nowrap"><a class="btn" href="/konconfig/usuarios/nuevo">+ Crear usuario</a></div>
+      {p.todos === 0 && <div style="flex:0;white-space:nowrap"><a href="/konconfig/usuarios/importar">Importar usuarios del sitio anterior</a></div>}
     </div>
-    <form method="get" action="/config/usuarios" class="card row" style="align-items:center">
+    <form method="get" action="/konconfig/usuarios" class="card row" style="align-items:center">
       <input type="hidden" name="vista" value={p.vista} />
       <input name="q" value={p.q} placeholder="Buscar por nombre, email, código de cliente o usuario" />
       <div style="flex:0;white-space:nowrap">
         <button class="btn" type="submit">Buscar</button>
-        {p.q && <a href={`/config/usuarios?vista=${p.vista}`}>Limpiar</a>}
+        {p.q && <a href={`/konconfig/usuarios?vista=${p.vista}`}>Limpiar</a>}
       </div>
     </form>
     <nav class="tabs">
-      <a href="/config/usuarios?vista=pendientes" class={p.vista === 'pendientes' ? 'on' : ''}>Pendientes de aprobación ({p.pendientes})</a>
-      <a href="/config/usuarios?vista=todos" class={p.vista === 'todos' ? 'on' : ''}>Todos los usuarios ({p.todos})</a>
+      <a href="/konconfig/usuarios?vista=pendientes" class={p.vista === 'pendientes' ? 'on' : ''}>Pendientes de aprobación ({p.pendientes})</a>
+      <a href="/konconfig/usuarios?vista=todos" class={p.vista === 'todos' ? 'on' : ''}>Todos los usuarios ({p.todos})</a>
     </nav>
     <div class="card" style="overflow-x:auto">
       <table>
@@ -60,24 +60,24 @@ export const UsersPage = (p: {
               <td style="min-width:250px"><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">
                 {!u.is_approved && u.status !== 'rechazado' && u.is_active ? (
                   <>
-                    <form method="post" action={`/config/usuarios/${u.id}/aprobar`} style={inline}>
+                    <form method="post" action={`/konconfig/usuarios/${u.id}/aprobar`} style={inline}>
                       <input type="hidden" name="tipo" value="client" /><button class="btn" type="submit" style="padding:6px 10px">Aprobar cliente</button>
                     </form>
-                    <form method="post" action={`/config/usuarios/${u.id}/aprobar`} style={inline}>
+                    <form method="post" action={`/konconfig/usuarios/${u.id}/aprobar`} style={inline}>
                       <input type="hidden" name="tipo" value="distributor" /><button class="btn" type="submit" style="padding:6px 10px;background:var(--ink)">Aprobar distribuidor</button>
                     </form>
                     {u.temporary_grants_used < p.maxTemp && (
-                      <form method="post" action={`/config/usuarios/${u.id}/temporal`} style={inline}>
+                      <form method="post" action={`/konconfig/usuarios/${u.id}/temporal`} style={inline}>
                         <button class="btn" type="submit" style="padding:6px 10px;background:#fff;color:var(--ink);border:1px solid var(--line)"
                           title={`Acceso por ${p.diasTemp} días · usados ${u.temporary_grants_used} de ${p.maxTemp}`}>Temporal ({u.temporary_grants_used}/{p.maxTemp})</button>
                       </form>
                     )}
-                    <form method="post" action={`/config/usuarios/${u.id}/rechazar`} style={inline}>
+                    <form method="post" action={`/konconfig/usuarios/${u.id}/rechazar`} style={inline}>
                       <button type="submit" style="background:none;border:0;color:var(--red);cursor:pointer;font:inherit">Rechazar</button>
                     </form>
                   </>
                 ) : (
-                  <a href={`/config/usuarios/${u.id}`}>Editar</a>
+                  <a href={`/konconfig/usuarios/${u.id}`}>Editar</a>
                 )}
               </div></td>
             </tr>
@@ -100,10 +100,10 @@ export const UserForm = (p: { user?: UserRow; vendedores: string[]; error?: stri
   const isNew = !u;
   return (
     <Shell tab="usuarios" msg={p.msg}>
-      <p><a href="/config/usuarios?vista=todos">← Volver a usuarios</a></p>
+      <p><a href="/konconfig/usuarios?vista=todos">← Volver a usuarios</a></p>
       <h1>{isNew ? 'Crear usuario' : `Editar: ${u.full_name ?? u.username}`}</h1>
       {p.error && <div class="err">{p.error}</div>}
-      <form method="post" action={isNew ? '/config/usuarios/nuevo' : `/config/usuarios/${u.id}`} class="card">
+      <form method="post" action={isNew ? '/konconfig/usuarios/nuevo' : `/konconfig/usuarios/${u.id}`} class="card">
         <h2>Acceso</h2>
         <div class="row">
           <Field name="username" label="Usuario" value={u?.username} required />
@@ -147,7 +147,7 @@ export const UserForm = (p: { user?: UserRow; vendedores: string[]; error?: stri
         <div class="card">
           <h2>Eliminar usuario</h2>
           <p class="muted">Lo borra de la base de datos. Si lo necesita, puede volver a registrarse con el mismo nombre de usuario.</p>
-          <p><a class="btn" href={`/config/usuarios/${u.id}/eliminar`} style="background:var(--red)">Eliminar usuario…</a></p>
+          <p><a class="btn" href={`/konconfig/usuarios/${u.id}/eliminar`} style="background:var(--red)">Eliminar usuario…</a></p>
         </div>
       )}
     </Shell>
@@ -158,14 +158,14 @@ export const DeleteUserPage = (p: { user: UserRow }) => {
   const u = p.user;
   return (
     <Shell tab="usuarios">
-      <p><a href={`/config/usuarios/${u.id}`}>← Volver al usuario</a></p>
+      <p><a href={`/konconfig/usuarios/${u.id}`}>← Volver al usuario</a></p>
       <h1>¿Eliminar a {u.full_name ?? u.username}?</h1>
       <div class="card">
         <p>Usuario <b>{u.username}</b> · {u.email ?? 'sin email'} · {tipo(u.profile_type)} · {u.vendedor ?? ''}</p>
         <p class="muted">Se borra de la base de datos y se cierran sus sesiones. No se puede deshacer: si quiere volver, tiene que registrarse de nuevo y aprobarlo otra vez.</p>
-        <form method="post" action={`/config/usuarios/${u.id}/eliminar`} style="display:flex;gap:10px;align-items:center">
+        <form method="post" action={`/konconfig/usuarios/${u.id}/eliminar`} style="display:flex;gap:10px;align-items:center">
           <button class="btn" type="submit" style="background:var(--red)">Sí, eliminar definitivamente</button>
-          <a href={`/config/usuarios/${u.id}`}>Cancelar</a>
+          <a href={`/konconfig/usuarios/${u.id}`}>Cancelar</a>
         </form>
       </div>
     </Shell>
@@ -174,7 +174,7 @@ export const DeleteUserPage = (p: { user: UserRow }) => {
 
 export const ImportUsersPage = (p: { existing: number; error?: string; result?: { imported: number; skipped: number; total: number; replaced: number } }) => (
   <Shell tab="usuarios">
-    <p><a href="/config/usuarios?vista=todos">← Volver a usuarios</a></p>
+    <p><a href="/konconfig/usuarios?vista=todos">← Volver a usuarios</a></p>
     <h1>Importar usuarios del sitio anterior</h1>
     {p.error && <div class="err">{p.error}</div>}
     {p.result ? (
@@ -183,7 +183,7 @@ export const ImportUsersPage = (p: { existing: number; error?: string; result?: 
         <p>Importados: <b>{p.result.imported}</b> · Accesos temporales vencidos que no se migraron: <b>{p.result.skipped}</b>
           {p.result.replaced > 0 && <> · Reemplazó {p.result.replaced} usuarios que había antes</>}</p>
         <p>Usuarios en la base ahora: <b>{p.result.total}</b></p>
-        <p><a class="btn" href="/config/usuarios?vista=todos">Ver usuarios</a></p>
+        <p><a class="btn" href="/konconfig/usuarios?vista=todos">Ver usuarios</a></p>
       </div>
     ) : (
       <form method="post" enctype="multipart/form-data" class="card">

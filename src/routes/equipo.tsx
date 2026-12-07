@@ -42,7 +42,7 @@ equipoAdmin.get('/', async (c) => {
   return c.html(<EquipoAdminPage members={results} edit={results.find((m) => m.id === edit)} msg={ok ? decodeURIComponent(ok) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
 });
 
-const back = (c: any, msg: string, err = false) => c.redirect(`/config/equipo?${err ? 'error' : 'ok'}=${encodeURIComponent(msg)}`);
+const back = (c: any, msg: string, err = false) => c.redirect(`/konconfig/equipo?${err ? 'error' : 'ok'}=${encodeURIComponent(msg)}`);
 
 equipoAdmin.post('/guardar', async (c) => {
   const db = c.env.DB;
@@ -74,10 +74,10 @@ equipoAdmin.post('/:id{[0-9]+}/mover', async (c) => {
   const { results } = await db.prepare('SELECT id FROM team_members ORDER BY sort_order, id').all<{ id: number }>();
   const ids = results.map((r) => r.id);
   const i = ids.indexOf(id), j = i + dir;
-  if (i < 0 || j < 0 || j >= ids.length) return c.redirect('/config/equipo');
+  if (i < 0 || j < 0 || j >= ids.length) return c.redirect('/konconfig/equipo');
   [ids[i], ids[j]] = [ids[j], ids[i]];
   await db.batch(ids.map((x, k) => db.prepare('UPDATE team_members SET sort_order = ? WHERE id = ?').bind(k + 1, x)));
-  return c.redirect('/config/equipo');
+  return c.redirect('/konconfig/equipo');
 });
 
 equipoAdmin.post('/:id{[0-9]+}/eliminar', async (c) => {
@@ -114,7 +114,7 @@ export const EquipoAdminPage = (p: { members: Member[]; edit?: Member; msg?: str
       {p.error && <div class="err">{p.error}</div>}
       <div class="card">
         <h2>{e ? `Editar a ${e.name}` : 'Agregar una persona'}</h2>
-        <form method="post" action="/config/equipo/guardar" enctype="multipart/form-data" data-team-form>
+        <form method="post" action="/konconfig/equipo/guardar" enctype="multipart/form-data" data-team-form>
           {e && <input type="hidden" name="id" value={String(e.id)} />}
           <div class="row">
             <div><label for="nombre">Nombre</label><input id="nombre" name="nombre" required maxlength={80} value={e?.name ?? ''} /></div>
@@ -130,7 +130,7 @@ export const EquipoAdminPage = (p: { members: Member[]; edit?: Member; msg?: str
           <p class="muted" data-team-preview-note>La foto se recorta cuadrada desde el centro y se achica sola. Conviene una foto de frente, con la cara centrada.</p>
           <div data-team-preview style="margin:8px 0"></div>
           <label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" name="activo" value="1" checked={!e || e.active === 1} style="width:auto" /> Mostrar en el sitio</label>
-          <p style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">{e ? 'Guardar cambios' : 'Agregar'}</button>{e && <a href="/config/equipo">Cancelar</a>}</p>
+          <p style="display:flex;gap:10px;align-items:center"><button class="btn" type="submit">{e ? 'Guardar cambios' : 'Agregar'}</button>{e && <a href="/konconfig/equipo">Cancelar</a>}</p>
         </form>
       </div>
       <div class="card">
@@ -145,14 +145,14 @@ export const EquipoAdminPage = (p: { members: Member[]; edit?: Member; msg?: str
                 <td>{m.phone}</td>
                 <td>{m.active ? <span class="tag reposicion">Visible</span> : <span class="tag baja">Oculta</span>}</td>
                 <td style="white-space:nowrap">
-                  <form method="post" action={`/config/equipo/${m.id}/mover`} style="display:inline"><input type="hidden" name="dir" value="arriba" /><button class="btn light" type="submit" disabled={i === 0} aria-label="Subir">↑</button></form>{' '}
-                  <form method="post" action={`/config/equipo/${m.id}/mover`} style="display:inline"><input type="hidden" name="dir" value="abajo" /><button class="btn light" type="submit" disabled={i === p.members.length - 1} aria-label="Bajar">↓</button></form>
+                  <form method="post" action={`/konconfig/equipo/${m.id}/mover`} style="display:inline"><input type="hidden" name="dir" value="arriba" /><button class="btn light" type="submit" disabled={i === 0} aria-label="Subir">↑</button></form>{' '}
+                  <form method="post" action={`/konconfig/equipo/${m.id}/mover`} style="display:inline"><input type="hidden" name="dir" value="abajo" /><button class="btn light" type="submit" disabled={i === p.members.length - 1} aria-label="Bajar">↓</button></form>
                 </td>
                 <td style="white-space:nowrap">
-                  <a class="btn light" href={`/config/equipo?editar=${m.id}`}>Editar</a>{' '}
+                  <a class="btn light" href={`/konconfig/equipo?editar=${m.id}`}>Editar</a>{' '}
                   <details style="display:inline-block;position:relative">
                     <summary class="btn light" style="list-style:none">Eliminar</summary>
-                    <form method="post" action={`/config/equipo/${m.id}/eliminar`} style="position:absolute;right:0;z-index:2;background:#fff;border:1px solid #E5E5EA;border-radius:12px;padding:10px;width:200px;margin-top:6px">
+                    <form method="post" action={`/konconfig/equipo/${m.id}/eliminar`} style="position:absolute;right:0;z-index:2;background:#fff;border:1px solid #E5E5EA;border-radius:12px;padding:10px;width:200px;margin-top:6px">
                       <p class="muted" style="margin:0 0 8px">¿Eliminar la tarjeta de {m.name}?</p>
                       <button class="btn" type="submit">Sí, eliminar</button>
                     </form>
