@@ -127,4 +127,23 @@
     mnav.querySelectorAll('.mnav__panel a').forEach((a) => a.addEventListener('click', () => { mnav.open = false; }));
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') mnav.open = false; });
   }
+
+  // ---------- Barra de avisos: repite el texto hasta cubrir el ancho y ajusta la velocidad ----------
+  const track = document.querySelector('.notice__track');
+  if (track) {
+    const groups = track.querySelectorAll('.notice__group');
+    const base = [...groups[0].children].map((el) => el.cloneNode(true));
+    const fill = () => {
+      // Cada copia tiene que ser al menos tan ancha como la pantalla, así nunca queda un hueco
+      groups.forEach((g) => { g.replaceChildren(...base.map((el) => el.cloneNode(true))); });
+      let guard = 0;
+      while (groups[0].scrollWidth < innerWidth + 50 && guard++ < 20) {
+        groups.forEach((g) => base.forEach((el) => { const c = el.cloneNode(true); c.querySelector('a')?.setAttribute('tabindex', '-1'); c.setAttribute('aria-hidden', 'true'); g.appendChild(c); }));
+      }
+      groups[1].querySelectorAll('a').forEach((a) => a.setAttribute('tabindex', '-1'));
+      track.style.setProperty('--dur', Math.max(12, groups[0].scrollWidth / 70) + 's');   // unos 70 px por segundo
+    };
+    fill();
+    let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(fill, 200); });
+  }
 })();

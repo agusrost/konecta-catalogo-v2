@@ -27,12 +27,17 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
     </head>
     <body>
       {p.notices.length > 0 && (
+        // Barra de avisos que se desplaza de derecha a izquierda; el texto se repite para que nunca quede vacía
         <div class="notice" role="region" aria-label="Avisos">
-          {p.notices.map((n, i) => (
-            <div class={`notice__item${i === 0 ? ' on' : ''}`} aria-hidden={i === 0 ? undefined : 'true'}>
-              {n.link ? <a href={n.link}>{n.text}</a> : n.text}
-            </div>
-          ))}
+          <div class="notice__track">
+            {[0, 1].map((copy) => (
+              <div class="notice__group" aria-hidden={copy ? 'true' : undefined}>
+                {p.notices.flatMap((n) => n.text.split(/\s+-\s+/).filter(Boolean).map((seg) => (
+                  <span class="notice__seg">{n.link ? <a href={n.link} tabindex={copy ? -1 : undefined}>{seg}</a> : seg}</span>
+                )))}
+              </div>
+            ))}
+          </div>
         </div>
       )}
       <header class="header">
