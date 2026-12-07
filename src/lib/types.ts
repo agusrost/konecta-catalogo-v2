@@ -4,6 +4,8 @@ export type Bindings = {
   ASSETS: Fetcher;
   ADMIN_USER: string;
   ADMIN_PASSWORD_HASH: string;
+  GOOGLE_SA_JSON?: string;        // cuenta de servicio de Google (solo lectura de Drive)
+  DRIVE_REPORTS_FOLDER?: string;  // carpeta \"Reportes Ventas\"
   PRODUCTS_API_URL: string;
 };
 

@@ -26,7 +26,9 @@
   "triggers": { "crons": ["0 * * * *"] },
   "vars": {
     "ADMIN_USER": "konecta",
-    "PRODUCTS_API_URL": "https://api2.maspedidos.com.ar/Konecta/productos"
+    "PRODUCTS_API_URL": "https://api2.maspedidos.com.ar/Konecta/productos",
+    // Carpeta "Reportes Ventas" de Google Drive (de ahí sale el ranking de Más vendidos)
+    "DRIVE_REPORTS_FOLDER": "1S_N8f_2TV28xdHHx4tX_RStYScioPBY1"
   }
   // Secretos (NO van en este archivo):
   //   ADMIN_PASSWORD_HASH  -> wrangler secret put ADMIN_PASSWORD_HASH

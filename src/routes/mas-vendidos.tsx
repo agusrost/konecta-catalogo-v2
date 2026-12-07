@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
+import { saveBestSellers, syncBestFromDrive, TOP } from '../lib/best';
 import { searchProducts } from '../lib/catalog';
-import { normSku } from '../lib/sync';
 import type { Env, Role } from '../lib/types';
 import { Shell } from '../views/config';
 import { ProductCard, fire } from '../views/site';
@@ -9,8 +9,6 @@ import { ProductCard, fire } from '../views/site';
 // Se carga subiendo en el panel los reportes de ventas del mes (los Excel semanales de Zeus).
 // El navegador lee los archivos y suma las unidades por código; acá se guarda el ranking
 // con los códigos que están en el catálogo.
-const TOP = 20;
-const nowIso = () => new Date().toISOString();
 
 async function getSetting(db: D1Database, key: string) {
   return (await db.prepare('SELECT value FROM settings WHERE key = ?').bind(key).first<{ value: string }>())?.value ?? '';
@@ -20,55 +18,59 @@ export const masVendidosAdmin = new Hono<Env>();
 
 masVendidosAdmin.get('/', async (c) => {
   const db = c.env.DB;
-  const [{ results }, period, updated] = await Promise.all([
+  const [{ results }, period, updated, source, autoError, checked] = await Promise.all([
     db.prepare('SELECT b.rank, b.sku, b.qty, p.description FROM best_sellers b LEFT JOIN products p ON p.sku = b.sku ORDER BY b.rank').all<BestRow>(),
-    getSetting(db, 'best_sellers_period'), getSetting(db, 'best_sellers_updated_at'),
+    getSetting(db, 'best_sellers_period'), getSetting(db, 'best_sellers_updated_at'), getSetting(db, 'best_sellers_source'),
+    getSetting(db, 'best_sellers_auto_error'), getSetting(db, 'best_sellers_checked_at'),
   ]);
+  let saEmail = ''; try { saEmail = JSON.parse(c.env.GOOGLE_SA_JSON ?? '{}').client_email ?? ''; } catch { /* sin configurar */ }
   const ok = c.req.query('ok'), error = c.req.query('error');
-  return c.html(<MasVendidosAdminPage rows={results} period={period} updated={updated} msg={ok ? decodeURIComponent(ok) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
+  return c.html(<MasVendidosAdminPage rows={results} period={period} updated={updated} source={source} autoError={autoError} checked={checked} saEmail={saEmail} msg={ok ? decodeURIComponent(ok) : undefined} error={error ? decodeURIComponent(error) : undefined} />);
 });
 
 masVendidosAdmin.post('/guardar', async (c) => {
-  const db = c.env.DB;
   const b = await c.req.parseBody();
   const fail = (m: string) => c.redirect('/konconfig/mas-vendidos?error=' + encodeURIComponent(m));
-  const period = String(b.periodo ?? '').trim().slice(0, 40);
+  const period = String(b.periodo ?? '').trim().slice(0, 60);
   let items: { code: string; qty: number }[];
   try { items = JSON.parse(String(b.datos ?? '[]')); } catch { return fail('No se pudieron leer los datos. Volvé a subir los archivos.'); }
   if (!Array.isArray(items) || !items.length) return fail('No hay ventas para guardar.');
-  // Sumar por código normalizado (por si el mismo código vino escrito distinto)
-  const sum = new Map<string, number>();
-  for (const it of items.slice(0, 5000)) {
-    const n = normSku(String(it?.code ?? '')); const q = Number(it?.qty);
-    if (n && Number.isFinite(q) && q > 0) sum.set(n, (sum.get(n) ?? 0) + q);
-  }
-  const norms = [...sum.keys()];
-  if (!norms.length) return fail('Los archivos no tenían códigos con unidades vendidas.');
-  // Solo productos del catálogo (activos y fuera de los grupos internos)
-  const { results } = await db.prepare(`SELECT sku, sku_norm FROM products WHERE active = 1
-    AND COALESCE(grupo, '') NOT IN ('', 'Mercado Libre Lomas') AND sku_norm IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(norms)).all<{ sku: string; sku_norm: string }>();
-  const ranked = results.map((r) => ({ sku: r.sku, qty: sum.get(r.sku_norm) ?? 0 })).sort((a, b) => b.qty - a.qty || a.sku.localeCompare(b.sku)).slice(0, TOP);
-  if (!ranked.length) return fail('Ninguno de los códigos vendidos está en el catálogo. Revisá que la columna elegida sea la de códigos.');
-  await db.batch([
-    db.prepare('DELETE FROM best_sellers'),
-    ...ranked.map((r, i) => db.prepare('INSERT INTO best_sellers (rank, sku, qty) VALUES (?, ?, ?)').bind(i + 1, r.sku, r.qty)),
-    db.prepare("UPDATE settings SET value = ? WHERE key = 'best_sellers_period'").bind(period),
-    db.prepare("UPDATE settings SET value = ? WHERE key = 'best_sellers_updated_at'").bind(nowIso()),
-  ]);
-  return c.redirect('/konconfig/mas-vendidos?ok=' + encodeURIComponent(`Listo: se publicó el top ${ranked.length}${period ? ` de ${period}` : ''}.`));
+  try {
+    const n = await saveBestSellers(c.env.DB, items.slice(0, 5000), period, 'Carga manual');
+    return c.redirect('/konconfig/mas-vendidos?ok=' + encodeURIComponent(`Listo: se publicó el top ${n}${period ? ` de ${period}` : ''}.`));
+  } catch (e) { return fail(e instanceof Error ? e.message : 'No se pudo guardar.'); }
+});
+
+masVendidosAdmin.post('/drive', async (c) => {
+  const r = await syncBestFromDrive(c.env.DB, c.env, true);
+  const go = (k: string, m: string) => c.redirect(`/konconfig/mas-vendidos?${k}=` + encodeURIComponent(m));
+  if (r.status === 'actualizado') return go('ok', `Actualizado desde Drive con ${r.file}: top ${r.n}.`);
+  if (r.status === 'sin-configurar') return go('error', 'Falta conectar Google Drive (ver los pasos en esta página).');
+  if (r.status === 'error') return go('error', r.error);
+  return go('ok', 'No hay reportes nuevos.');
 });
 
 type BestRow = { rank: number; sku: string; qty: number; description: string | null };
 
-export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updated: string; msg?: string; error?: string }) => (
+const fdt = (iso: string) => iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+
+export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updated: string; source: string; autoError: string; checked: string; saEmail: string; msg?: string; error?: string }) => (
   <Shell tab="masvendidos" msg={p.msg}>
     <h1>Más vendidos</h1>
-    <p class="muted">El top {TOP} de la sección "Más vendidos" del sitio. Una vez por mes, subí acá los reportes de ventas semanales de ese mes
-      (los Excel "reporte de ventas semanal …" de la carpeta Reportes Ventas de Drive). Se suman las unidades por código y quedan los {TOP} que más se vendieron.</p>
+    <p class="muted">El top {TOP} de la sección "Más vendidos" del sitio, por unidades vendidas. Solo entran códigos que están en el catálogo.</p>
     {p.error && <div class="err">{p.error}</div>}
     <div class="card">
-      <h2>Actualizar el ranking</h2>
+      <h2>Automático desde Google Drive</h2>
+      {p.saEmail ? <>
+        <p>Cada hora se revisa la carpeta <b>Reportes Ventas</b>. Cuando aparece un reporte nuevo (hoy, uno por semana, los lunes),
+          el ranking se rehace solo con las ventas de ese reporte.</p>
+        <p class="muted">Cuenta conectada: <b>{p.saEmail}</b> · Última revisión: {fdt(p.checked) || 'todavía no'}</p>
+        {p.autoError && <div class="err">Último problema: {p.autoError}</div>}
+        <form method="post" action="/konconfig/mas-vendidos/drive"><button class="btn" type="submit">Actualizar ahora desde Drive</button></form>
+      </> : <p class="muted">Todavía no está conectado a Google Drive. Mientras tanto, el ranking se puede cargar a mano acá abajo.</p>}
+    </div>
+    <div class="card">
+      <h2>Cargar a mano (opcional)</h2>
       <form method="post" action="/konconfig/mas-vendidos/guardar" data-best-form>
         <label for="archivos">Reportes de ventas del mes (podés elegir varios a la vez)</label>
         <input id="archivos" type="file" multiple accept=".xls,.xlsx,.csv" />
@@ -86,7 +88,7 @@ export const MasVendidosAdminPage = (p: { rows: BestRow[]; period: string; updat
     </div>
     <div class="card">
       <h2>Ranking publicado {p.period && `· ${p.period}`}</h2>
-      {p.updated && <p class="muted">Actualizado el {new Date(p.updated).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>}
+      {p.updated && <p class="muted">Actualizado el {fdt(p.updated)}{p.source && ` · ${p.source}`}</p>}
       {p.rows.length ? (
         <table>
           <thead><tr><th>#</th><th>Código</th><th>Producto</th><th>Unidades</th></tr></thead>
@@ -110,7 +112,7 @@ export const BestSellersView = (p: { role: Role; items: any[]; period: string })
   <section class="contact">
     <div class="wrap">
       <h1 class="contact__title best__title">{fire(34)} Más vendidos</h1>
-      <p class="contact__sub">Los {TOP} repuestos que más se vendieron{p.period ? ` en ${p.period}` : ' en el último mes'}.</p>
+      <p class="contact__sub">Los {TOP} repuestos que más se vendieron{p.period ? ` en ${p.period}` : ''}.</p>
       {p.items.length ? (
         <div class="grid grid--4 best__grid">
           {p.items.map((it, i) => (

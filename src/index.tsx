@@ -16,6 +16,7 @@ import { descargas } from './routes/descargas';
 import { catalogoPdf } from './routes/catalogo-pdf';
 import { TeamView, activeMembers, equipoAdmin, serveTeamPhoto } from './routes/equipo';
 import { BestSellersView, bestSellersPage, masVendidosAdmin } from './routes/mas-vendidos';
+import { syncBestFromDrive } from './lib/best';
 import { catalogSections, familias, indexTree, searchProducts, suggestProducts } from './lib/catalog';
 import { roleFromProfile } from './lib/prices';
 import { CatalogHome, ContactView, IndexPage, LoginView, SearchView, SitePage } from './views/site';
@@ -374,6 +375,8 @@ export default {
   async scheduled(event: ScheduledEvent, env: Bindings, ctx: ExecutionContext) {
     // Se despierta cada hora y sincroniza solo si pasó el tiempo elegido en Ajustes desde la última vez
     ctx.waitUntil((async () => {
+      // Más vendidos: si hay un reporte de ventas nuevo en Drive, se rehace el ranking
+      ctx.waitUntil(syncBestFromDrive(env.DB, env));
       const weekly = isWeeklySlot(new Date(event.scheduledTime));
       // Lunes 6:00: primero se sincroniza (para tomar lo último de Zeus) y después se arma la lista de nuevos ingresos
       if (weekly) { await runSync(env, 'cron'); await refreshNewArrivals(env.DB); return; }

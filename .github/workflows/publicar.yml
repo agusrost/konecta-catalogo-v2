@@ -34,4 +34,5 @@ jobs:
       - name: Publicar
         env:
           ADMIN_PASSWORD_HASH: ${{ secrets.ADMIN_PASSWORD_HASH }}
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
         run: bash scripts/publicar.sh

@@ -67,6 +67,10 @@ else
   echo "::warning::Falta el secreto ADMIN_PASSWORD_HASH: el panel /config no va a dejar entrar."
 fi
 
+if [ -n "${GOOGLE_SA_JSON:-}" ]; then
+  paso "Cuenta de Google Drive" sh -c 'printf "%s" "$GOOGLE_SA_JSON" | npx wrangler secret put GOOGLE_SA_JSON'
+fi
+
 if [ -n "$URL" ]; then
   echo "::notice title=Dirección de prueba::$URL"
   echo "### Publicado en $URL" >> "$GITHUB_STEP_SUMMARY"
