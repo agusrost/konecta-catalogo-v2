@@ -88,7 +88,7 @@ app.post('/konconfig/login', async (c) => {
     return c.html(<LoginPage error="Usuario o contraseña incorrectos." username={username} />, 401);
   }
   await clearFailures(c, 'admin');
-  await createSession(c, 'admin', null);
+  await createSession(c, 'admin', null, body.recordar === '1');
   return c.redirect('/konconfig');
 });
 

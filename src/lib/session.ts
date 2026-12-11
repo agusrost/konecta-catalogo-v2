@@ -6,6 +6,7 @@ import { nowIso, type Env } from './types';
 export const ADMIN_COOKIE = 'k_admin';
 export const USER_COOKIE = 'k_session';
 const ADMIN_TTL_H = 8;
+const ADMIN_REMEMBER_D = 30;   // "Mantener la sesión iniciada en este equipo"
 const USER_TTL_D = 30;
 
 // Bloqueo por fuerza bruta: 5 intentos fallidos por IP cada 15 minutos
@@ -35,9 +36,9 @@ export async function clearFailures(c: Context<Env>, scope: 'admin' | 'user') {
     .bind(scope, clientIp(c)).run();
 }
 
-export async function createSession(c: Context<Env>, kind: 'admin' | 'user', userId: number | null) {
+export async function createSession(c: Context<Env>, kind: 'admin' | 'user', userId: number | null, remember = false) {
   const token = randomToken();
-  const ttlMs = kind === 'admin' ? ADMIN_TTL_H * 3600_000 : USER_TTL_D * 86400_000;
+  const ttlMs = kind === 'admin' ? (remember ? ADMIN_REMEMBER_D * 86400_000 : ADMIN_TTL_H * 3600_000) : USER_TTL_D * 86400_000;
   const expires = new Date(Date.now() + ttlMs);
   await c.env.DB.prepare(
     'INSERT INTO sessions (token_hash, kind, user_id, expires_at, created_at, ip) VALUES (?, ?, ?, ?, ?, ?)'

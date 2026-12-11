@@ -13,6 +13,7 @@ export const LoginPage = (p: { error?: string; username?: string }) => (
           <input id="u" name="username" required autocomplete="username" value={p.username ?? ''} />
           <label for="p">Contraseña</label>
           <input id="p" name="password" type="password" required autocomplete="current-password" />
+          <label style="display:flex;gap:8px;align-items:center;font-weight:500;margin-top:10px"><input type="checkbox" name="recordar" value="1" checked style="width:auto;margin:0" /> Mantener la sesión iniciada en este equipo (30 días)</label>
           <p><button class="btn" type="submit" style="width:100%">Ingresar</button></p>
         </form>
       </div>
