@@ -418,6 +418,115 @@ function capLine(c, l){
   return `<span class="capl${e && cur > e.cap ? " over" : ""}">${num(cur)} de <b>${e ? num(e.cap) : "—"}</b> disponibles<button class="capbtn" data-act="capEdit" data-c="${esc(c)}" data-l="${esc(JSON.stringify(Object.fromEntries(CAPF.map(f => [f, l[f] ?? ""]))))}" title="Editar capacidad (cajas que entran)" aria-label="Editar capacidad">✏️</button></span>`;
 }
 
+/* ================= Planta Baja (picking): stock en vivo (maspedidos) + capacidad en unidades ================= */
+let PBST = null;          /* config/pbstock: {en, n, items:{CÓDIGO: unidades}} — lo trae la página de maspedidos */
+let CAPPB = new Map();    /* colección capPB: capacidad del lugar de picking, en unidades, por código */
+const pbUnits = c => { if(!PBST || !PBST.items) return null; const v = PBST.items[pkKey(c)]; return v == null ? null : +v; };
+const capPBOf = c => { const e = CAPPB.get(pkKey(c)); return e && e.cap != null ? e : null; };
+const codeOf = c => { const st = stock(); return st.byCode.has(c) ? c : (st.codeIdx.get(pkKey(c)) || c); };
+function pbCu(c){ const rows = (stock().byCode.get(codeOf(c)) || []).filter(r => r.dep !== "PB" && !isSD(r) && r.cu > 0); return rows.length ? Math.max(...rows.map(r => r.cu)) : null; }
+function pbComp(u, cu){
+  if(u == null) return "—";
+  if(u <= 0) return "sin stock";
+  if(!cu) return `${num(u)} u.`;
+  const cj = Math.floor(u / cu), r = u - cj * cu;
+  return cj ? `${num(cj)} caja${cj === 1 ? "" : "s"} de ${num(cu)}${r ? ` + ${num(r)} suelta${r === 1 ? "" : "s"}` : ""}` : `${num(r)} suelta${r === 1 ? "" : "s"} (caja de ${num(cu)})`;
+}
+const pbLocTxt = c => pbRaw(c).filter(x => String(x[0] ?? "").trim() && x[0] !== "-").map(x => x.slice(0, 4).join("-"));
+const pbTone = p => p < 0.33 ? "err" : p <= 0.66 ? "warn" : "ok";
+function pbPctHTML(u, cap){
+  if(u == null || !cap) return `<span class="muted">—</span>`;
+  const p = Math.max(0, u) / cap;
+  return `<span class="chip ${pbTone(p)}">${Math.round(p * 100)}%</span>`;
+}
+function pbCapHTML(c){
+  const e = capPBOf(c);
+  return `<span class="capl">${e ? `<b>${num(e.cap)}</b> u.` : `<span class="muted">—</span>`}<button class="capbtn" data-act="capPBEdit" data-c="${esc(c)}" title="Editar capacidad en unidades" aria-label="Editar capacidad">✏️</button></span>`;
+}
+function pbInfoHTML(){
+  const s = PBST && PBST.en ? `Stock de maspedidos actualizado: <b>${fmtT(PBST.en)}</b>` : "Todavía no se trajo el stock de maspedidos";
+  return `<p class="hint">${s}. Se actualiza solo de lunes a viernes a las 07:30, 10:30, 13:30 y 16:30. <a href="#" data-act="pbStockNow">Actualizar ahora</a></p>`;
+}
+/* cajas cerradas libres del código en los otros depósitos (la más grande primero) */
+function pbBoxSrc(c){
+  const res = reservas().m;
+  return (stock().byCode.get(codeOf(c)) || []).filter(r => r.dep !== "PB" && !isSD(r) && r.cu > 0).map(r => ({r, free:r.cj - (res.get(r.id) || 0)})).filter(x => x.free > 0)
+    .sort((a,b) => b.r.cu - a.r.cu || depIdx(a.r.dep) - depIdx(b.r.dep) || cmpLoc(a.r, b.r));
+}
+/* reposición ya pedida: box abierto, o creado después de la última lectura de maspedidos */
+function pbRepoOpen(c){
+  const k = pkKey(c), en = (PBST && PBST.en) || 0;
+  return S.boxes.some(b => b.repo && b.estado !== "cancelado" && (ACTIVE.includes(b.estado) || (b.creadoEn || 0) > en) && (b.lineas || []).some(l => pkKey(l.c) === k));
+}
+function pbSugList(){
+  const out = [], gris = [];
+  let enCamino = 0;
+  for(const [k, e] of CAPPB){
+    if(e.cap == null || e.cap <= 0) continue;
+    const c = codeOf(e.c || k); const u = pbUnits(c);
+    if(u == null) continue;
+    const have = Math.max(0, u), free = e.cap - have, pct = have / e.cap;
+    if(free <= 0) continue;
+    if(pbRepoOpen(c)){ enCamino++; continue; }
+    const src = pbBoxSrc(c); const fits = src.filter(s => s.r.cu <= free);
+    if(!src.length){ if(pct <= 0.66) gris.push({k, c, cap:e.cap, u, free, pct, src:[], gris:true}); continue; }
+    if(!fits.length) continue;
+    out.push({k, c, cap:e.cap, u, free, pct, src:fits});
+  }
+  out.sort((a,b) => a.pct - b.pct || natCmp(a.c, b.c));
+  gris.sort((a,b) => a.pct - b.pct || natCmp(a.c, b.c));
+  return {list:out, gris, enCamino};
+}
+const pbMaxN = (x, s) => Math.max(0, Math.min(s.free, Math.floor(x.free / s.r.cu)));
+function pbSel(x){
+  S.pbSel = S.pbSel || {};
+  let v = S.pbSel[x.k];
+  if(!v || !x.src.some(s => s.r.id === v.row)){ const b = x.src[0]; v = S.pbSel[x.k] = {row:b.r.id, n:pbMaxN(x, b)}; }
+  return v;
+}
+function pbSugItemHTML(x){
+  if(x.gris) return `<div class="sugi" style="opacity:.75"><div class="row"><span class="code">${esc(x.c)}</span><span class="desc">${esc(desc(x.c))}</span><span class="sp"></span><span class="chip neutral">Sin cajas para reponer</span></div>
+    <div class="row" style="margin-top:6px"><span class="dep-tag">Planta Baja</span>${pbLocTxt(x.c).map(t => `<b class="mono pkloc">${esc(t)}</b>`).join(" ")}<span class="muted">Stock ${num(x.u)} u. de ${num(x.cap)} u. · ${Math.round(x.pct * 100)}%</span></div></div>`;
+  const v = pbSel(x); const s = x.src.find(y => y.r.id === v.row); const max = pbMaxN(x, s);
+  return `<div class="sugi" style="border-left:5px solid var(--${pbTone(x.pct)})">
+    <div class="row"><span class="code">${esc(x.c)}</span><span class="desc">${esc(desc(x.c))}</span><span class="sp"></span><span class="chip ${pbTone(x.pct)}">${Math.round(x.pct * 100)}% lleno</span></div>
+    <div class="row" style="margin-top:6px"><span class="dep-tag">Planta Baja</span>${pbLocTxt(x.c).map(t => `<b class="mono pkloc">${esc(t)}</b>`).join(" ")}
+      <span class="muted">Stock <b>${num(x.u)}</b> u. (${esc(pbComp(x.u, pbCu(x.c)))}) · capacidad <b>${num(x.cap)}</b> u. · libre <b>${num(x.free)}</b> u.</span></div>
+    <div class="sugsrc"><div class="row"><span class="muted sm">Traer de</span>
+      <select data-in="pbsrc" data-key="${esc(x.k)}" style="max-width:520px">${x.src.map(y => `<option value="${esc(y.r.id)}" ${y.r.id === v.row ? "selected" : ""}>${esc(locTxt(y.r))} · cajas de ${num(y.r.cu)} u. · ${num(y.free)} libre${y.free === 1 ? "" : "s"}</option>`).join("")}</select>
+      <span class="sp"></span><span class="muted sm">Cajas</span><div class="stepper"><button data-act="pbStep" data-key="${esc(x.k)}" data-d="-1" aria-label="Una caja menos">−</button><input type="number" inputmode="numeric" min="0" max="${max}" data-in="pbq" data-key="${esc(x.k)}" value="${Math.min(v.n, max)}" aria-label="Cajas a reponer"><button data-act="pbStep" data-key="${esc(x.k)}" data-d="1" aria-label="Una caja más">+</button></div>
+      <span class="hint">= ${num(Math.min(v.n, max) * s.r.cu)} u.</span></div></div>
+  </div>`;
+}
+function pbBarHTML(){
+  const L = pbSugList().list; const sel = L.map(x => ({x, v:pbSel(x)})).filter(o => o.v.n > 0);
+  const cj = sel.reduce((a,o) => a + o.v.n, 0);
+  return `<div class="row"><b>${cj ? `${num(cj)} caja${cj === 1 ? "" : "s"} para ${num(sel.length)} código${sel.length === 1 ? "" : "s"}` : "Elegí cuántas cajas reponer"}</b><span class="sp"></span>
+    <button class="btn primary lg" data-act="pbConfirm" ${cj ? "" : "disabled"}>Crear recolección de reposición</button></div>`;
+}
+function pbSugHTML(){
+  const R = pbSugList();
+  const info = pbInfoHTML() + `<p class="muted" style="margin:0 0 10px">Lugares de Planta Baja (picking) con capacidad cargada donde entra al menos una caja entera. Se sugiere la caja que más se acerca al lugar libre sin pasarse (menos movimientos); podés elegir otra. <span class="chip err">rojo</span> menos de 33% lleno · <span class="chip warn">amarillo</span> 34–66% · <span class="chip ok">verde</span> más de 66%.</p>`;
+  if(!CAPPB.size) return info + `<div class="empty"><b>Todavía no hay capacidades cargadas en Planta Baja</b>En Consultas → Stock por depósito → Planta Baja (picking), tocá el ✏️ de cada código y cargá cuántas unidades entran en su lugar.</div>`;
+  if(!PBST) return info + `<div class="empty"><b>Falta el stock de maspedidos</b>Tocá "Actualizar ahora".</div>`;
+  const pie = R.enCamino ? `<p class="hint">${num(R.enCamino)} código${R.enCamino === 1 ? "" : "s"} con reposición ya pedida: vuelven a aparecer cuando maspedidos muestre el stock nuevo.</p>` : "";
+  if(!R.list.length && !R.gris.length) return info + `<div class="empty"><b>No hay nada para reponer</b>En ningún lugar con capacidad cargada entra una caja entera.</div>` + pie;
+  return info + `<div class="list">${R.list.map(pbSugItemHTML).join("")}${R.gris.map(pbSugItemHTML).join("")}</div>` + pie + (R.list.length ? `<div class="sugbar" id="pbbar">${pbBarHTML()}</div>` : "");
+}
+function pbDepoRes(){
+  const q = (S.p.dq || "").trim().toUpperCase();
+  const all = pbList(); const rows = q ? all.filter(x => x.c.toUpperCase().includes(q) || pbTxt(x).startsWith(q)) : all;
+  if(!rows.length) return pbInfoHTML() + `<div class="empty"><b>Sin filas</b>Ningún código coincide.</div>`;
+  const LIM = 700, shown = rows.slice(0, LIM);
+  const tot = rows.reduce((a,x) => a + Math.max(0, pbUnits(x.c) || 0), 0);
+  return pbInfoHTML() + `<p class="hint" style="margin-bottom:8px">${num(rows.length)} ubicaciones de picking · ${num(tot)} unidades${rows.length > LIM ? ` · se muestran las primeras ${LIM}` : ""}</p>
+  <div class="table-wrap"><table><thead><tr><th>Ubicación</th><th>Código</th><th>Descripción</th><th class="n">Stock (u.)</th><th>Cómo está</th><th class="n">Capacidad (u.)</th><th class="n">Lleno</th></tr></thead><tbody>
+  ${shown.map(x => { const u = pbUnits(x.c), e = capPBOf(x.c);
+    return `<tr><td>${locHTML({dep:"PB", ...x})}</td><td class="code"><a href="#" data-act="go" data-v="con-code" data-p='${esc(JSON.stringify({code:codeOf(x.c), from:"depo", dep:"PBK", dq:S.p.dq}))}'>${esc(x.c)}</a></td><td class="desc">${esc(desc(x.c))}</td>
+      <td class="n">${u == null ? `<span class="muted">—</span>` : num(u)}</td><td class="sm">${esc(pbComp(u, pbCu(x.c)))}</td><td class="n">${pbCapHTML(x.c)}</td><td class="n">${pbPctHTML(u, e && e.cap)}</td></tr>`; }).join("")}
+  </tbody></table></div>`;
+}
+
 /* ================= stock calculado: base + movimientos ================= */
 let STK = {ver:-1};
 const locKey = (c, l, cu) => [c, l.dep, l.ubi, l.pas, l.lado, l.rack, l.est, cu].join("|");
@@ -1190,7 +1299,7 @@ function ranking(){
   if(RANKC.boxes === S.boxes) return RANKC;
   const sets = new Map();
   for(const b of S.boxes){
-    if(b.tandaDe || b.adicional || b.estado === "cancelado") continue;
+    if(b.tandaDe || b.adicional || b.repo || b.estado === "cancelado") continue;
     const req = b.lista || b.id;
     for(const c of new Set((b.lineas || []).map(l => l.c))){ if(!sets.has(c)) sets.set(c, new Set()); sets.get(c).add(req); }
   }
@@ -1242,9 +1351,15 @@ function sugItemHTML(x, dep){
 }
 VIEWS.sug = {part(){
   const ae = document.activeElement;
-  if(ae && $("#app").contains(ae) && ae.tagName === "INPUT"){ S.sugStale = true; return; }
+  if(ae && $("#app").contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "SELECT")){ S.sugStale = true; return; }
   render();
 }, render(){
+  const modo = S.p.modo || "k";
+  const nPB = allLoaded() ? pbSugList().list.length : 0;
+  const modos = `<div class="tabs" style="margin-bottom:6px">${[["k","Completar Konecta"],["pb","Reposición de Picking"]].map(([k,l]) => `<button data-act="go" data-v="sug" data-p='${esc(JSON.stringify(k === "k" ? {} : {modo:k}))}' aria-current="${modo === k}">${l}${k === "pb" ? `<span class="n">${num(nPB)}</span>` : ""}</button>`).join("")}</div>`;
+  if(modo === "pb") return `<div class="section-head"><div><div class="eyebrow">Planta Baja (picking)</div><h2>Reposición de Picking</h2></div></div>` + modos + (allLoaded() ? pbSugHTML() : loadingHTML());
+  return modos + VIEWS.sug.renderK();
+}, renderK(){
   const head = `<div class="section-head"><div><div class="eyebrow">Recolección adicional</div><h2>Recolección sugerida</h2>
     <div class="muted">Cajas que faltan para completar las ubicaciones de Konecta según su capacidad, ordenadas por los códigos más pedidos. Si te sobra lugar en la camioneta, cargá cuántas cajas llevás y confirmá: pasan directo a <b>Pendientes de ingreso</b> y después se ubican como siempre.</div></div></div>`;
   if(!allLoaded()) return head + loadingHTML();
@@ -1877,7 +1992,9 @@ VIEWS["con-code"] = {live:true, render(){
   <div class="section-head"><div><div class="eyebrow">Código</div><h2 class="mono">${esc(c)}</h2><div class="muted">${esc(desc(c) || "Sin descripción")}</div></div></div>
   <div class="panel" style="margin-bottom:12px;padding:12px 14px"><div class="row"><span class="eyebrow">Ubicación de picking</span>
     ${pbl.length ? pbl.map(x => `<b class="mono pkloc">${esc(pbTxt(x))}</b>`).join(" ") : `<span class="muted">Sin ubicación de picking</span>`}
-    <span class="muted">·</span><span>PESO (Gr.): <b class="mono">${pkPeso ? esc(pkPeso) : "—"}</b></span><span class="sp"></span>
+    <span class="muted">·</span><span>PESO (Gr.): <b class="mono">${pkPeso ? esc(pkPeso) : "—"}</b></span>
+    <span class="muted">·</span><span>Stock: <b>${pbUnits(c) == null ? "—" : num(pbUnits(c)) + " u."}</b>${pbUnits(c) != null ? ` <span class="muted">(${esc(pbComp(pbUnits(c), pbCu(c)))})</span>` : ""}</span>
+    <span class="muted">·</span><span>Capacidad: ${pbCapHTML(c)}</span>${pbPctHTML(pbUnits(c), capPBOf(c) && capPBOf(c).cap)}<span class="sp"></span>
     ${pkEd ? `<span class="hint">Modificó ${esc(pkEd.por || "")} · ${fmtT(pkEd.en)}</span>` : ""}
     ${canEdit() ? `<button class="btn sm" data-act="pkEdit" data-c="${esc(c)}">${pbl.length ? "Editar ubicación" : "Agregar ubicación"}</button>` : ""}</div></div>
   <div class="tot"><div class="gen"><span>Total general</span><b>${num(t.tot)}</b><span>unidades</span></div>
@@ -1902,12 +2019,13 @@ VIEWS["con-code"] = {live:true, render(){
 function depoShell(){
   const deps = depOrder();
   if(!S.p.dep) S.p.dep = deps[0];
-  return `<div class="tabs">${deps.map(d => `<button data-act="go" data-v="con" data-p='${esc(JSON.stringify({tab:"depo", dep:d, dq:S.p.dq}))}' aria-current="${S.p.dep === d}">${esc(depName(d))}<span class="n">${num((stock().byDep.get(d) || []).length)}</span></button>`).join("")}</div>
+  return `<div class="tabs">${deps.map(d => `<button data-act="go" data-v="con" data-p='${esc(JSON.stringify({tab:"depo", dep:d, dq:S.p.dq}))}' aria-current="${S.p.dep === d}">${esc(depName(d))}<span class="n">${num((stock().byDep.get(d) || []).length)}</span></button>`).join("")}<button data-act="go" data-v="con" data-p='${esc(JSON.stringify({tab:"depo", dep:"PBK", dq:S.p.dq}))}' aria-current="${S.p.dep === "PBK"}">Planta Baja (picking)<span class="n">${num(pbList().length)}</span></button></div>
   <div class="row" style="margin-bottom:12px"><input id="dq" type="text" placeholder="Filtrar por código…" value="${esc(S.p.dq || "")}" autocapitalize="characters" spellcheck="false" style="max-width:320px"><span class="sp"></span>
-    <button class="btn" data-act="expDep" data-dep="${esc(S.p.dep)}">Exportar ${esc(depName(S.p.dep))}</button><button class="btn dark" data-act="expDep" data-dep="*">Exportar todo</button></div>
+    ${S.p.dep === "PBK" ? "" : `<button class="btn" data-act="expDep" data-dep="${esc(S.p.dep)}">Exportar ${esc(depName(S.p.dep))}</button><button class="btn dark" data-act="expDep" data-dep="*">Exportar todo</button>`}</div>
   <div id="res">${depoRes()}</div>`;
 }
 function depoRes(){
+  if(S.p.dep === "PBK") return pbDepoRes();
   const st = stock(); const res = reservas().m;
   const q = (S.p.dq || "").trim().toUpperCase();
   const rows = [...(st.byDep.get(S.p.dep) || [])].filter(r => !q || r.c.toUpperCase().includes(q)).sort(cmpLoc);
@@ -2485,6 +2603,74 @@ const ACT = {
     inp.value = v; S.sugSel[t.dataset.key] = v; const sb = $("#sugbar"); if(sb) sb.innerHTML = sugBarHTML();
   },
   sugClear(){ S.sugSel = {}; render(); },
+  capPBEdit(t){
+    if(!guard()) return;
+    const c = t.dataset.c; const e = capPBOf(c); const u = pbUnits(c); const cu = pbCu(c);
+    modal({title:`Capacidad en Planta Baja · ${c}`, html:`<p class="muted">${esc(desc(c))}</p><p>Ubicación de picking: <b class="mono">${esc(pbLocTxt(c).join(" / ") || "sin ubicación")}</b><br>Stock actual: <b>${u == null ? "—" : num(u) + " u."}</b>${cu ? ` · cajas de ${num(cu)} u.` : ""}</p>
+      <label class="f">¿Cuántas unidades entran como máximo en este lugar?<input id="cap-n" type="number" inputmode="numeric" min="1" value="${e ? e.cap : ""}" style="max-width:160px"></label>
+      <p class="hint" id="cap-eq">${cu && e ? `Equivale a ${num(Math.floor(e.cap / cu))} caja(s) de ${num(cu)} u.` : ""}</p>
+      <p class="hint">Dejalo vacío para borrar la capacidad.${e && e.por ? ` Último cambio: ${esc(e.por)} · ${fmtT(e.en)}.` : ""}</p><div id="cap-err" class="errors" hidden></div>`,
+      actions:[{label:"Cancelar"}, {label:"Guardar", primary:true, onClick: async () => {
+        if(!guard()) return false;
+        const v = $("#cap-n").value.trim(); const n = v === "" ? null : Number(v);
+        if(n != null && (!Number.isInteger(n) || n < 1)){ $("#cap-err").textContent = "Cargá un número entero mayor a 0, o dejalo vacío para borrarla."; $("#cap-err").hidden = false; return false; }
+        const antes = e ? e.cap : null;
+        if(antes === n){ toast("No hubo cambios"); return; }
+        try{
+          await S.db.doc("capPB/" + pkId(pkKey(c))).set({c, cap:n, por:S.user, en:Date.now(), antes});
+          addEv("capacidad", {codigos:[c], dep:"PB", detalle:`Capacidad en Planta Baja (picking): ${antes ?? "—"} → ${n ?? "—"} u.`});
+          toast(n == null ? "Capacidad borrada" : "Capacidad guardada");
+        }catch(err){ $("#cap-err").textContent = dbMsg(err); $("#cap-err").hidden = false; return false; }
+      }}]});
+    const inp = $("#cap-n"); if(inp && cu) inp.oninput = () => { const n = +inp.value; $("#cap-eq").textContent = n > 0 ? `Equivale a ${num(Math.floor(n / cu))} caja(s) de ${num(cu)} u.${n % cu ? ` y ${num(n % cu)} u.` : ""}` : ""; };
+  },
+  async pbStockNow(){
+    toast("Trayendo el stock de maspedidos…");
+    try{ const r = await fetch("/api/pbstock/actualizar", {method:"POST"}).then(x => x.json()); toast(r.error ? "No se pudo: " + r.error : `Listo: ${num(r.n)} productos`); }
+    catch(e){ toast("No se pudo conectar"); }
+  },
+  pbStep(t){
+    const L = pbSugList().list; const x = L.find(y => y.k === t.dataset.key); if(!x) return;
+    const v = pbSel(x); const s = x.src.find(y => y.r.id === v.row); const max = pbMaxN(x, s);
+    v.n = Math.max(0, Math.min(max, (+v.n || 0) + Number(t.dataset.d)));
+    const inp = [...document.querySelectorAll('input[data-in="pbq"]')].find(y => y.dataset.key === x.k); if(inp) inp.value = v.n;
+    const h = inp && inp.parentElement.nextElementSibling; if(h) h.textContent = `= ${num(v.n * s.r.cu)} u.`;
+    const b = $("#pbbar"); if(b) b.innerHTML = pbBarHTML();
+  },
+  async pbConfirm(){
+    if(!guard() || S.pbBusy) return;
+    const L = pbSugList().list; const res = reservas().m; const st = stock();
+    const items = [], errs = [];
+    for(const x of L){
+      const v = pbSel(x); if(!(v.n > 0)) continue;
+      const s = x.src.find(y => y.r.id === v.row); const r = st.rows.get(v.row);
+      if(!s || !r){ errs.push(`${x.c}: esa caja ya no está disponible`); continue; }
+      const free = r.cj - (res.get(r.id) || 0);
+      if(v.n > free) errs.push(`${x.c}: en ${locTxt(r)} hay ${free} caja(s) libre(s)`);
+      else if(v.n * r.cu > x.free) errs.push(`${x.c}: ${v.n} caja(s) de ${r.cu} u. no entran en ${x.free} u. libres`);
+      else items.push({x, r, n:v.n});
+    }
+    if(errs.length){ render(); return modal({tone:"err", title:"Revisá las cantidades", html:`<ul style="margin:0 0 0 18px">${errs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>`}); }
+    if(!items.length) return toast("Elegí cuántas cajas reponer");
+    const byDep = new Map(); items.forEach(it => { if(!byDep.has(it.r.dep)) byDep.set(it.r.dep, []); byDep.get(it.r.dep).push(it); });
+    const cj = items.reduce((a,it) => a + it.n, 0);
+    modal({title:"¿Crear la recolección de reposición?", html:`<p>Se crea${byDep.size > 1 ? "n" : ""} <b>${byDep.size} recolección${byDep.size === 1 ? "" : "es"}</b> (una por depósito) con <b>${num(cj)} caja${cj === 1 ? "" : "s"}</b> para Planta Baja.</p>
+      <div class="table-wrap"><table><tbody>${items.map(it => `<tr><td class="code">${esc(it.r.c)}</td><td class="sm">${esc(locTxt(it.r))}</td><td class="n"><b>${it.n}</b> × ${num(it.r.cu)} u.</td></tr>`).join("")}</tbody></table></div>
+      <p class="hint">Quedan para recolectar como cualquier recolección; al controlarlas el destino es Planta Baja.</p>`,
+      actions:[{label:"Volver"}, {label:"Crear", primary:true, onClick: async () => {
+        if(!guard() || S.pbBusy) return false;
+        S.pbBusy = true; const now = Date.now(); const lista = "REPO-" + now.toString(36);
+        try{
+          for(const [dep, its] of byDep){
+            const lineas = its.map(it => ({k:uid(), rowId:it.r.id, c:it.r.c, ...locOf(it.r), cj:it.n, cu:it.r.cu, extra:0, sd:false, pedido:it.n * it.r.cu, aviso:"Reposición de Planta Baja (picking)", chk:false, rec:null, recCu:null, nota:""}));
+            await S.db.collection("recolecciones").add({repo:true, lista, ref:"Reposición Picking", dep, estado:"preparado", creadoPor:S.user, creadoEn:now, lineas, faltantes:[], pedido:its.map(it => ({c:it.r.c, q:it.n * it.r.cu}))});
+          }
+          addEv("box_creado", {lista, codigos:[...new Set(items.map(it => it.r.c))], detalle:`Reposición de Picking · ${num(cj)} caja(s) en ${byDep.size} recolección(es)`});
+          S.pbSel = {}; toast("Listo: la reposición quedó para recolectar"); render();
+        }catch(err){ toast(dbMsg(err)); return false; }
+        finally{ S.pbBusy = false; }
+      }}]});
+  },
   expVentas(){
     const aoa = [["Rank","Código","Descripción","Unidades vendidas","Desde","Hasta"]];
     for(const x of ventasRows()) aoa.push([x.pos, x.c, desc(x.c) || x.d, x.u, VENTAS.desde, VENTAS.hasta]);
@@ -3300,6 +3486,14 @@ document.addEventListener("input", e => {
   const t = e.target; const k = t.dataset.in; if(!k) return;
   if(k === "perm"){ setPerm(t.dataset.u, t.checked, t); return; }
   if(k === "acap"){ const A = S.asig[t.dataset.key]; if(A) A.cap = t.value; return; }
+  if(k === "pbq" || k === "pbsrc"){
+    const x = pbSugList().list.find(y => y.k === t.dataset.key); if(!x) return;
+    const v = pbSel(x);
+    if(k === "pbsrc"){ v.row = t.value; const s = x.src.find(y => y.r.id === v.row); v.n = pbMaxN(x, s); S.sugStale = false; render(); return; }
+    const s = x.src.find(y => y.r.id === v.row); const max = pbMaxN(x, s); let n = Math.floor(+t.value || 0); v.n = Math.max(0, Math.min(max, n));
+    const h = t.parentElement.nextElementSibling; if(h) h.textContent = `= ${num(v.n * s.r.cu)} u.`;
+    const b = $("#pbbar"); if(b) b.innerHTML = pbBarHTML(); return;
+  }
   if(k === "sugq"){ const max = +t.max || 0; let v = Math.floor(+t.value || 0); v = Math.max(0, Math.min(max, v)); S.sugSel[t.dataset.key] = v; const sb = $("#sugbar"); if(sb) sb.innerHTML = sugBarHTML(); return; }
   if(k === "rec" || k === "nota" || k === "recCu"){
     const F = findLine(t.dataset.k); if(!F) return; const D = F.D, l = F.l;
@@ -3438,6 +3632,8 @@ if(!S.user) pickUser();
   db.doc("config/cajasK").onSnapshot(snap => { CAJASDOC = snap.exists ? snap.data() : null; S.cajasLd = true; schedCajas(); }, () => {});
   db.doc("config/refresco").onSnapshot(snap => { REFR = snap.exists ? snap.data() : null; if(S.view === "pk") render(); }, () => {});
   db.doc("config/sync").onSnapshot(snap => { SYNC = snap.exists ? snap.data() : null; if(S.view === "pk") render(); }, () => {});
+  db.doc("config/pbstock").onSnapshot(snap => { PBST = snap.exists ? snap.data() : null; refresh(); }, () => {});
+  db.collection("capPB").onSnapshot(snap => { CAPPB = new Map(snap.docs.map(d => d.data() || {}).filter(x => x.c && x.cap != null).map(x => [pkKey(x.c), x])); refresh(); }, () => {});
   db.doc("config/prioridades").onSnapshot(snap => {
     S.cfg = snap.exists ? snap.data() : null; S.cfgVer++; RANK = {key:""}; S.ld.cfg = true; done();
     if(S.view !== "cfg") S.cfgDraft = null;
