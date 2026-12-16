@@ -105,7 +105,7 @@ export async function gfetch(token, url, body) {
 }
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets/";
 export async function leerHoja(token, sheetId) {
-  const j = await gfetch(token, `${SHEETS}${sheetId}/values/${encodeURIComponent(`'${HOJA}'!B${FIRST}:T`)}`);
+  const j = await gfetch(token, `${SHEETS}${sheetId}/values/${encodeURIComponent(`'${HOJA}'!B${FIRST}:T`)}?valueRenderOption=UNFORMATTED_VALUE`);
   return (j.values || []).map(r => [...r, ...Array(19).fill("")].slice(0, 19).map(v => String(v ?? "")));
 }
 
