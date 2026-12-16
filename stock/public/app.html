@@ -1354,11 +1354,8 @@ VIEWS.sug = {part(){
   if(ae && $("#app").contains(ae) && (ae.tagName === "INPUT" || ae.tagName === "SELECT")){ S.sugStale = true; return; }
   render();
 }, render(){
-  const modo = S.p.modo || "k";
-  const nPB = allLoaded() ? pbSugList().list.length : 0;
-  const modos = `<div class="tabs" style="margin-bottom:6px">${[["k","Completar Konecta"],["pb","Reposición de Picking"]].map(([k,l]) => `<button data-act="go" data-v="sug" data-p='${esc(JSON.stringify(k === "k" ? {} : {modo:k}))}' aria-current="${modo === k}">${l}${k === "pb" ? `<span class="n">${num(nPB)}</span>` : ""}</button>`).join("")}</div>`;
-  if(modo === "pb") return `<div class="section-head"><div><div class="eyebrow">Planta Baja (picking)</div><h2>Reposición de Picking</h2></div></div>` + modos + (allLoaded() ? pbSugHTML() : loadingHTML());
-  return modos + VIEWS.sug.renderK();
+  /* Recolección sugerida = Reposición de Picking (Planta Baja). "Completar Konecta" quedó sin uso. */
+  return `<div class="section-head"><div><div class="eyebrow">Planta Baja (picking)</div><h2>Recolección sugerida · Reposición de Picking</h2></div></div>` + (allLoaded() ? pbSugHTML() : loadingHTML());
 }, renderK(){
   const head = `<div class="section-head"><div><div class="eyebrow">Recolección adicional</div><h2>Recolección sugerida</h2>
     <div class="muted">Cajas que faltan para completar las ubicaciones de Konecta según su capacidad, ordenadas por los códigos más pedidos. Si te sobra lugar en la camioneta, cargá cuántas cajas llevás y confirmá: pasan directo a <b>Pendientes de ingreso</b> y después se ubican como siempre.</div></div></div>`;
