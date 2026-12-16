@@ -80,9 +80,9 @@ const b64url = buf => { const b = buf instanceof Uint8Array ? buf : new Uint8Arr
 const encJ = o => b64url(new TextEncoder().encode(JSON.stringify(o)));
 export function parseSA(json) { try { const sa = JSON.parse(json || ""); return sa.client_email && sa.private_key ? sa : null; } catch { return null; } }
 
-export async function googleToken(sa) {
+export async function googleToken(sa, scope = "https://www.googleapis.com/auth/spreadsheets") {
   const now = Math.floor(Date.now() / 1000);
-  const unsigned = `${encJ({ alg: "RS256", typ: "JWT" })}.${encJ({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/spreadsheets", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
+  const unsigned = `${encJ({ alg: "RS256", typ: "JWT" })}.${encJ({ iss: sa.client_email, scope, aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), ch => ch.charCodeAt(0));
   const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(unsigned));

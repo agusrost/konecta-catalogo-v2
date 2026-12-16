@@ -2,6 +2,7 @@
 // La app usa el mismo modelo de datos que tenía como artifact (colecciones de documentos JSON);
 // public/adapter.js traduce sus llamadas a esta API.
 
+import { actualizarVentas } from "./ventas.js";
 import { listaParaProgramas, sincronizar, traerDePlanilla, config as planillaCfg, fecha } from "./planilla.js";
 
 const COOKIE = "sk_sess";
@@ -188,21 +189,27 @@ ${aviso ? `<p style="background:#fff7d6;padding:10px;border-radius:8px">${aviso}
 <label>Cuenta automática (compartirle la planilla como Editor)</label><input readonly value="${escH(cfg.sa || "falta configurar")}" onclick="this.select()">
 <label>Lista de ubicaciones para otros programas</label><input readonly value="${escH(origin)}/api/ubicaciones" onclick="this.select()">
 <label>Clave de esa lista</label><input readonly value="${escH(key)}" onclick="this.select()">
+<label>Ranking de ventas</label><div class="hint">Se renueva solo los lunes desde las 09:43 con los 4 últimos reportes semanales de Zeus (carpeta "Reportes Ventas" de Drive).</div>
+<form method="post" action="/config/ventas"><button style="background:#fff;color:#14181d;border:1px solid #dde1e6">Actualizar ranking de ventas ahora</button></form>
 <form method="post" action="/config/traer" onsubmit="return prompt('Esto reemplaza todas las ubicaciones y pesos de picking de la app por los de la planilla. Escribí TRAER para confirmar') === 'TRAER'"><button style="background:#fff;color:#14181d;border:1px solid #dde1e6">Traer ubicaciones desde la planilla</button></form>
 <p class="hint"><a href="/">← Volver a la app</a></p></div>`);
 }
 
 export default {
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(sincronizar(env, "revisión automática"));
+    if (event.cron === "43 12-20 * * 1") ctx.waitUntil(actualizarVentas(env));   // lunes desde las 09:43: ranking de ventas
+    else ctx.waitUntil(sincronizar(env, "revisión automática"));
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url); const p = url.pathname;
-    if (p === "/api/ubicaciones") {
+    if (p === "/api/ubicaciones" || p === "/api/cajas") {
       if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
       const k = req.headers.get("x-api-key") || url.searchParams.get("key") || "";
       if (!k || k !== await apiKey(env)) return json({ code: "unauthorized", message: "Falta la clave o es incorrecta" }, 401, CORS);
-      return json(await listaParaProgramas(env), 200, CORS);
+      if (p === "/api/ubicaciones") return json(await listaParaProgramas(env), 200, CORS);
+      // Foto de cajas cerradas (la guarda la app sola en config/cajasK) para el sistema de armado
+      const r = await env.DB.prepare("SELECT d FROM docs WHERE c = 'config' AND id = 'cajasK'").first();
+      return r ? rawJson(r.d) : json({ code: "not_found", message: "Todavía no hay foto de cajas" }, 404, CORS);
     }
     if (p === "/login") {
       if (req.method === "POST") {
@@ -230,6 +237,10 @@ export default {
         return configPage(env, url.origin, r.error ? "Error: " + escH(r.error) : r.omitido ? escH(r.omitido) : `Listo: ${r.filas ?? r.cambios ?? 0} fila(s) actualizadas.`);
       }
       if (p === "/api/planilla/sincronizar" && req.method === "POST") return json(await sincronizar(env, "pedido desde la app"));
+      if (p === "/config/ventas" && req.method === "POST") {
+        const r = await actualizarVentas(env, true);
+        return configPage(env, url.origin, r.error ? "Error: " + escH(r.error) : `Ranking actualizado: ${r.desde} a ${r.hasta}, ${r.codigos} códigos con ventas.`);
+      }
       if (p === "/config/traer" && req.method === "POST") {
         try { const r = await traerDePlanilla(env); return configPage(env, url.origin, `Listo: ${r.codigos} códigos (${r.filas} filas) traídos de la planilla; ${r.alineados} edición(es) de la app alineadas. Recargá la app.`); }
         catch (e) { return configPage(env, url.origin, "Error: " + escH(e.message)); }
