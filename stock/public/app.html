@@ -356,7 +356,7 @@ function locHTML(l, big){
   if(!l.c) return loc;
   const lk = cmtLocKey(l.c, l);
   const loc2 = loc.replace(/<\/span>$/, cmtBtn(lk, l.c, l.dep) + "</span>");
-  return `<span class="locw">${loc2}${l.dep === "K" ? capLine(l.c, l) : ""}${cmtText(lk)}</span>`;
+  return `<span class="locw">${loc2}${cmtText(lk)}</span>`;
 }
 function locTxt(l){
   if(!l) return "";
@@ -1572,6 +1572,7 @@ const up = v => String(v ?? "").trim().toUpperCase();
 const cleanDest = d => d.dep === "PB" ? {dep:"PB", ubi:"", pas:"", lado:"", rack:"", est:""} : Object.fromEntries(LOCF.map(f => [f, up(d[f])]));
 const sameLoc = (a, b) => LOCF.every(f => String(a[f] ?? "") === String(b[f] ?? ""));
 function capAsigHTML(x){
+  return "";   /* la capacidad ya no se usa en Konecta: solo en Planta Baja (picking) */
   const A = S.asig[x.key]; const d = (A && A.dest) || {};
   if(d.dep !== "K") return "";
   if(!destOk(d)) return `<span class="hint">Completá la ubicación de Konecta para ver su capacidad.</span>`;
@@ -1591,6 +1592,7 @@ async function saveCap(c, l, n, antes){
   addEv("capacidad", {codigos:[c], dep:"K", detalle:`Capacidad en ${locTxt({dep:"K", ...l})}: ${antes ?? "—"} → ${n ?? "—"} cajas`});
 }
 function capOverflow(items){
+  return [];   /* la capacidad ya no se usa en Konecta */
   const g = new Map();
   for(const it of items){
     const d = it.line.d; if(!d || d.dep !== "K") continue;
@@ -2004,7 +2006,7 @@ VIEWS["con-code"] = {live:true, render(){
       <td class="sm">${w.length ? w.map(x => `${x.n} caja${x.n === 1 ? "" : "s"} · ${esc(ESTADO[x.b.estado])} (${esc(x.b.creadoPor)})`).join("<br>") : `<span class="muted">—</span>`}</td>
       ${canEdit() ? `<td style="white-space:nowrap">${w.length ? `<span class="hint">En tránsito: no editable</span>` : `<button class="btn sm" data-act="rowEdit" data-id="${esc(r.id)}">Editar</button> <button class="btn sm danger" data-act="rowDel" data-id="${esc(r.id)}">Eliminar</button>`}</td>` : ""}</tr>`; }).join("")}
     </tbody></table></div>`; }).join("") : `<div class="empty" style="margin-top:14px"><b>Sin stock</b>Este código no tiene ubicaciones cargadas.</div>`}
-  ${(() => { const vac = [...CAP.values()].filter(e => up(e.c) === up(c) && curK(c, e) === 0); return vac.length ? `<h3 style="margin:20px 0 8px">Konecta · ubicaciones vacías <span class="muted" style="font-size:14px">con capacidad cargada</span></h3>
+  ${(() => { const vac = []; return vac.length ? `<h3 style="margin:20px 0 8px">Konecta · ubicaciones vacías <span class="muted" style="font-size:14px">con capacidad cargada</span></h3>
     <div class="table-wrap"><table><thead><tr><th>Ubicación</th><th class="n">Cajas</th></tr></thead><tbody>${vac.map(e => `<tr><td>${locHTML({dep:"K", c, ...Object.fromEntries(CAPF.map(f => [f, e[f]]))})}</td><td class="n">0</td></tr>`).join("")}</tbody></table></div>` : ""; })()}
   <h3 style="margin:24px 0 8px">En tránsito</h3>
   ${transit.length ? `<div class="list">${transit.map(b => { const ls = b.lineas.filter(l => l.c === c); return `<div class="item"><div><div class="row"><span class="dep-tag">${esc(depName(b.dep))}</span><span class="chip ${b.estado === "finalizado" || b.estado === "controlado" ? "warn" : "info"}">${esc(ESTADO[b.estado])}</span></div>
@@ -3278,7 +3280,7 @@ const ACT = {
     const eb = $("#as-err");
     if(errs.length){ eb.innerHTML = `<b>No se pudo confirmar</b><ul>${errs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>`; eb.hidden = false; eb.scrollIntoView({block:"center"}); return; }
     const sinCap = [], capSave = [];
-    for(const x of sel){
+    for(const x of []){   /* capacidad de Konecta: ya no se pide */
       const A = asigDest(x); if(!A.dest || A.dest.dep !== "K") continue;
       const dc = cleanDest(A.dest); const e = capOf(x.l.c, dc); const v = String(A.cap ?? "").trim();
       if(!v){ if(!e) sinCap.push(`${x.l.c}: cargá cuántas cajas entran en ${locTxt(dc)} (✏️)`); continue; }
