@@ -80,7 +80,7 @@ const b64url = buf => { const b = buf instanceof Uint8Array ? buf : new Uint8Arr
 const encJ = o => b64url(new TextEncoder().encode(JSON.stringify(o)));
 export function parseSA(json) { try { const sa = JSON.parse(json || ""); return sa.client_email && sa.private_key ? sa : null; } catch { return null; } }
 
-async function googleToken(sa) {
+export async function googleToken(sa) {
   const now = Math.floor(Date.now() / 1000);
   const unsigned = `${encJ({ alg: "RS256", typ: "JWT" })}.${encJ({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/spreadsheets", aud: "https://oauth2.googleapis.com/token", iat: now, exp: now + 3600 })}`;
   const der = Uint8Array.from(atob(sa.private_key.replace(/-----[^-]+-----/g, "").replace(/\s+/g, "")), ch => ch.charCodeAt(0));
@@ -91,7 +91,7 @@ async function googleToken(sa) {
   if (!j.access_token) throw new Error("Google no dio acceso: " + (j.error_description || j.error || r.status));
   return j.access_token;
 }
-async function gfetch(token, url, body) {
+export async function gfetch(token, url, body) {
   const r = await fetch(url, body ? { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json" }, body: JSON.stringify(body) } : { headers: { authorization: `Bearer ${token}` } });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -102,7 +102,7 @@ async function gfetch(token, url, body) {
   return j;
 }
 const SHEETS = "https://sheets.googleapis.com/v4/spreadsheets/";
-async function leerHoja(token, sheetId) {
+export async function leerHoja(token, sheetId) {
   const j = await gfetch(token, `${SHEETS}${sheetId}/values/${encodeURIComponent(`'${HOJA}'!B${FIRST}:T`)}`);
   return (j.values || []).map(r => [...r, ...Array(19).fill("")].slice(0, 19).map(v => String(v ?? "")));
 }

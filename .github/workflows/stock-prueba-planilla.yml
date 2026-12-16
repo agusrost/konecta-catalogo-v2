@@ -1,0 +1,18 @@
+name: Probar planilla Stock
+on:
+  workflow_dispatch:
+    inputs:
+      planilla: { required: true }
+      codigo: { required: true }
+      ubicacion: { required: true }
+      peso: { required: false, default: "" }
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 22 }
+      - run: node stock/scripts/prueba-planilla.mjs "${{ inputs.planilla }}" "${{ inputs.codigo }}" "${{ inputs.ubicacion }}" "${{ inputs.peso }}"
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
