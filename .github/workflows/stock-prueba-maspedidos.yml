@@ -1,0 +1,30 @@
+name: Probar maspedidos Stock
+on: workflow_dispatch
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -sS -m 60 -D h.txt -o p.out https://api2.maspedidos.com.ar/Konecta/productos || true
+          head -20 h.txt; wc -c p.out
+          python3 - <<'PY'
+          import json
+          raw=open('p.out','rb').read()
+          t=raw.decode('utf-8','replace')
+          print('inicio (estructura):', ''.join('9' if c.isdigit() else ('a' if c.isalpha() else c) for c in t[:300]))
+          try:
+            j=json.loads(t)
+            def shape(x,d=0):
+              if isinstance(x,dict): return {k:shape(v,d+1) for k,v in list(x.items())[:40]}
+              if isinstance(x,list): return [len(x), shape(x[0],d+1) if x else None]
+              return type(x).__name__
+            print('json', json.dumps(shape(j))[:3000])
+            items = j if isinstance(j,list) else next((v for v in j.values() if isinstance(v,list)), [])
+            r=[x for x in items if '10AN' in json.dumps(x)]
+            print('10AN tipos:', json.dumps(shape(r[0]) if r else None)[:2000])
+            if r and isinstance(r[0], dict):
+              print('10AN claves con valor 428:', [k for k,v in r[0].items() if str(v).strip() in ('428','428.0')])
+              print('orden de claves:', list(r[0].keys()))
+          except Exception as e:
+            print('no es json', e)
+          PY
