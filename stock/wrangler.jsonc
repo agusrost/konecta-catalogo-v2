@@ -1,0 +1,25 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  // App interna "Stock Konecta" (recolección, movimientos, consultas del depósito).
+  "name": "konecta-stock",
+  "main": "src/index.js",
+  "compatibility_date": "2025-11-01",
+  // El Worker atiende primero todas las rutas: así nada se ve sin iniciar sesión.
+  "assets": { "directory": "public", "binding": "ASSETS", "run_worker_first": true, "html_handling": "none" },
+  // Dirección propia: Cloudflare crea solo el registro DNS de stock.konecta.com.ar.
+  "routes": [{ "pattern": "stock.konecta.com.ar", "custom_domain": true }],
+  "workers_dev": true,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "konecta-stock",
+      "database_id": "REEMPLAZAR_AL_CREAR_LA_BASE_EN_CLOUDFLARE",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // Acceso único del equipo. La contraseña va como SHA-256 (es "konecta").
+    "AUTH_USER": "stock",
+    "AUTH_PASS_SHA256": "5e18acda295236e9af002a96c1d53250beada9c23a7a8fdadba7009136bfe47d"
+  }
+}
