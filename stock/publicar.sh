@@ -50,6 +50,13 @@ PY
   paso "Publicar el Worker (solo workers.dev)" $W deploy
   cp /tmp/paso.log /tmp/deploy.log
 fi
+if [ -n "${GOOGLE_SA_JSON:-}" ]; then
+  paso "Cuenta de Google (para la planilla)" sh -c 'printf "%s" "$GOOGLE_SA_JSON" | '"$W"' secret put GOOGLE_SA_JSON'
+  SA=$(printf "%s" "$GOOGLE_SA_JSON" | jq -r '.client_email // empty')
+  [ -n "$SA" ] && echo "::notice title=Cuenta automática de Google::$SA"
+else
+  echo "::warning::Falta el secreto GOOGLE_SA_JSON: no se va a poder copiar a la planilla."
+fi
 URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/deploy.log | head -1)
 DOM=$(grep -q 'stock.konecta.com.ar' /tmp/deploy.log && echo "https://stock.konecta.com.ar" || true)
 [ -n "$DOM" ] && echo "::notice title=Dirección::$DOM" && echo "### Publicado en $DOM" >> "${GITHUB_STEP_SUMMARY:-/dev/null}"

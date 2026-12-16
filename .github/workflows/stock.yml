@@ -28,4 +28,6 @@ jobs:
           cache: npm
       - run: npm ci
       - name: Publicar
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
         run: bash stock/publicar.sh

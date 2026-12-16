@@ -2,6 +2,8 @@
 // La app usa el mismo modelo de datos que tenía como artifact (colecciones de documentos JSON);
 // public/adapter.js traduce sus llamadas a esta API.
 
+import { listaParaProgramas, sincronizar, traerDePlanilla, config as planillaCfg, fecha } from "./planilla.js";
+
 const COOKIE = "sk_sess";
 const SESSION_DAYS = 180;
 const COLL_RE = /^[a-z][a-zA-Z0-9_]{0,40}$/;
@@ -89,7 +91,7 @@ async function changes(env, since) {
   const { results } = await env.DB.prepare("SELECT c, id, d, u FROM docs WHERE u > ? ORDER BY u LIMIT 2000").bind(since).all();
   return rawJson(`{"docs":[${results.map(docText).join(",")}]}`);
 }
-async function write(env, body) {
+async function write(env, body, ctx) {
   const { op, c } = body || {}; let { id, data } = body || {};
   if (!COLL_RE.test(c || "")) return json({ code: "bad_collection" }, 400);
   if (!data || typeof data !== "object" || Array.isArray(data)) return json({ code: "bad_data" }, 400);
@@ -104,6 +106,7 @@ async function write(env, body) {
   if (d.length > 1800000) return json({ code: "too_large" }, 413);
   const u = await nextSeq(env);
   await env.DB.prepare("INSERT INTO docs (c, id, d, u) VALUES (?, ?, ?, ?) ON CONFLICT(c, id) DO UPDATE SET d = excluded.d, u = excluded.u").bind(c, id, d, u).run();
+  if (c === "pick" && ctx) ctx.waitUntil(sincronizar(env, "cambio de " + (data.por || "la app")));
   return rawJson(`{"id":${JSON.stringify(id)},"docs":[${docText({ c, id, d, u })}]}`);
 }
 async function importar(env, body) {
@@ -112,7 +115,10 @@ async function importar(env, body) {
   const stmts = [];
   if (body.reset) {
     stmts.push(env.DB.prepare("DELETE FROM docs"));
-    if (body.base) stmts.push(setMeta(env, "base", JSON.stringify(body.base)));
+    if (body.base) {
+      stmts.push(setMeta(env, "base", JSON.stringify(body.base)));
+      stmts.push(setMeta(env, "pick_base", JSON.stringify({ pb: body.base.pb || {}, pw: body.base.pw || {}, pbn: body.base.pbn || {} })));
+    }
   }
   if (docs.length > 400) return json({ code: "too_many" }, 413);
   for (const x of docs) if (!COLL_RE.test(x.c || "") || !ID_RE.test(x.id || "") || !x.d || typeof x.d !== "object") return json({ code: "bad_doc", id: x.id }, 400);
@@ -123,6 +129,8 @@ async function importar(env, body) {
     stmts.push(env.DB.prepare(sql).bind(...part.flatMap(x => [x.c, x.id, JSON.stringify(x.d), ++u])));
   }
   if (stmts.length) await env.DB.batch(stmts);
+  // lo importado ya está en la planilla: solo se copian los cambios que se hagan desde ahora
+  await setMeta(env, "planilla_u", await meta(env, "seq")).run();
   const n = await env.DB.prepare("SELECT COUNT(*) AS n FROM docs").first();
   return json({ ok: true, guardados: docs.length, total: n.n });
 }
@@ -156,9 +164,46 @@ document.getElementById("close").onclick = async () => {
 };
 </script>`);
 
+async function apiKey(env) {
+  let k = await meta(env, "api_key");
+  if (!k) { await env.DB.prepare("INSERT OR IGNORE INTO meta (k, v) VALUES ('api_key', ?)").bind(hex(crypto.getRandomValues(new Uint8Array(20)))).run(); k = await meta(env, "api_key"); }
+  return k;
+}
+const CORS = { "access-control-allow-origin": "*", "access-control-allow-headers": "x-api-key", "access-control-allow-methods": "GET, OPTIONS" };
+
+const escH = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+async function configPage(env, origin, aviso = "") {
+  const cfg = await planillaCfg(env);
+  const key = await apiKey(env);
+  const st = await env.DB.prepare("SELECT d FROM docs WHERE c = 'config' AND id = 'sync'").first();
+  const s = st ? JSON.parse(st.d) : null;
+  const estado = !s ? "Todavía no se copió nada." : s.error ? `<span style="color:var(--err)">Error (${fecha(s.en)}): ${escH(s.error)}</span>` : `Última copia: ${fecha(s.en)} · ${s.filas ?? 0} fila(s) · ${escH(s.nota || "")}`;
+  const link = cfg.planillaId ? `https://docs.google.com/spreadsheets/d/${cfg.planillaId}/edit#gid=0` : "";
+  return page("Stock Konecta · Planilla y conexiones", `<div class="card" style="width:min(640px,94vw)">
+<div class="brand"><i></i>Planilla y conexiones</div><p class="sub">Picking Serpiente → hoja "Ubicaciones" y otros programas</p>
+${aviso ? `<p style="background:#fff7d6;padding:10px;border-radius:8px">${aviso}</p>` : ""}
+<label>Copia automática a la planilla</label>
+<div class="hint">${cfg.activa ? "<b>Encendida</b>" : "<b>Apagada</b>"} · ${link ? `<a href="${link}" target="_blank">abrir planilla</a>` : "sin planilla"}<br>${estado}</div>
+<form method="post" action="/config/sincronizar"><button>Copiar ahora los cambios pendientes</button></form>
+<label>Cuenta automática (compartirle la planilla como Editor)</label><input readonly value="${escH(cfg.sa || "falta configurar")}" onclick="this.select()">
+<label>Lista de ubicaciones para otros programas</label><input readonly value="${escH(origin)}/api/ubicaciones" onclick="this.select()">
+<label>Clave de esa lista</label><input readonly value="${escH(key)}" onclick="this.select()">
+<form method="post" action="/config/traer" onsubmit="return prompt('Esto reemplaza todas las ubicaciones y pesos de picking de la app por los de la planilla. Escribí TRAER para confirmar') === 'TRAER'"><button style="background:#fff;color:#14181d;border:1px solid #dde1e6">Traer ubicaciones desde la planilla</button></form>
+<p class="hint"><a href="/">← Volver a la app</a></p></div>`);
+}
+
 export default {
-  async fetch(req, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(sincronizar(env, "revisión automática"));
+  },
+  async fetch(req, env, ctx) {
     const url = new URL(req.url); const p = url.pathname;
+    if (p === "/api/ubicaciones") {
+      if (req.method === "OPTIONS") return new Response(null, { headers: CORS });
+      const k = req.headers.get("x-api-key") || url.searchParams.get("key") || "";
+      if (!k || k !== await apiKey(env)) return json({ code: "unauthorized", message: "Falta la clave o es incorrecta" }, 401, CORS);
+      return json(await listaParaProgramas(env), 200, CORS);
+    }
     if (p === "/login") {
       if (req.method === "POST") {
         const f = await req.formData();
@@ -178,7 +223,17 @@ export default {
       if (p === "/importar") return importPage();
       if (p === "/api/all" && req.method === "GET") return all(env);
       if (p === "/api/changes" && req.method === "GET") return changes(env, Number(url.searchParams.get("since")) || 0);
-      if (p === "/api/write" && req.method === "POST") return write(env, await req.json());
+      if (p === "/api/write" && req.method === "POST") return write(env, await req.json(), ctx);
+      if (p === "/config") return configPage(env, url.origin);
+      if (p === "/config/sincronizar" && req.method === "POST") {
+        const r = await sincronizar(env, "pedido a mano");
+        return configPage(env, url.origin, r.error ? "Error: " + escH(r.error) : r.omitido ? escH(r.omitido) : `Listo: ${r.filas ?? r.cambios ?? 0} fila(s) actualizadas.`);
+      }
+      if (p === "/api/planilla/sincronizar" && req.method === "POST") return json(await sincronizar(env, "pedido desde la app"));
+      if (p === "/config/traer" && req.method === "POST") {
+        try { const r = await traerDePlanilla(env); return configPage(env, url.origin, `Listo: ${r.codigos} códigos (${r.filas} filas) traídos de la planilla; ${r.alineados} edición(es) de la app alineadas. Recargá la app.`); }
+        catch (e) { return configPage(env, url.origin, "Error: " + escH(e.message)); }
+      }
       if (p === "/api/import" && req.method === "POST") return importar(env, await req.json());
       if (p === "/api/import/cerrar" && req.method === "POST") { await setMeta(env, "import_cerrado", "1").run(); return json({ ok: true }); }
       if (p === "/app.html") return Response.redirect(url.origin + "/", 302);

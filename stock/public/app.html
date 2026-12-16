@@ -2309,9 +2309,9 @@ function nextCheck(){
 }
 const refrPend = () => !!(REFR && REFR.pedido && (!SYNC || (REFR.en || 0) > (SYNC.en || 0)));
 function syncInfoHTML(){
-  const s = SYNC && SYNC.en ? `Planilla actualizada: <b>${fmtT(SYNC.en)}</b>${SYNC.filas != null ? ` · ${num(SYNC.filas)} fila${SYNC.filas === 1 ? "" : "s"} cambiada${SYNC.filas === 1 ? "" : "s"}` : ""}` : "La planilla todavía no se actualizó desde la app";
-  const p = refrPend() ? ` · <span class="chip warn">Refresco pedido por ${esc(REFR.por || "")} (${fmtT(REFR.en)}) · ${nextCheck()}</span>` : "";
-  return `<p class="hint">${s}. Se actualiza sola todos los días a las 07:00.${p}</p>`;
+  if(SYNC && SYNC.error) return `<p class="hint"><span class="chip warn">No se pudo copiar a la planilla (${fmtT(SYNC.en)})</span> ${esc(SYNC.error)} · Se reintenta sola cada 5 minutos.</p>`;
+  const s = SYNC && SYNC.en ? `Planilla actualizada: <b>${fmtT(SYNC.en)}</b>${SYNC.filas != null ? ` · ${num(SYNC.filas)} fila${SYNC.filas === 1 ? "" : "s"} cambiada${SYNC.filas === 1 ? "" : "s"}` : ""}` : "La planilla todavía no se actualizó desde esta página";
+  return `<p class="hint">${s}. Cada cambio de ubicación o peso se copia solo a la planilla a los pocos segundos.</p>`;
 }
 function pkFiltered(){
   const q = pkKey(S.p.kq || ""); const f = S.p.f || "";
@@ -2323,7 +2323,7 @@ VIEWS.pk = {render(){
   const nSU = all.filter(x => !x.pas).length, nSP = all.filter(x => !String(x.peso).trim()).length;
   const fb = (k, l, n) => `<button data-act="pkF" data-f="${k}" aria-current="${f === k}">${l}${n != null ? `<span class="n">${num(n)}</span>` : ""}</button>`;
   return `<div class="section-head"><div><div class="eyebrow">Planta Baja</div><h2>Picking Serpiente</h2>${syncInfoHTML()}</div>
-    <div class="row"><button class="btn" data-act="pkRefresh" ${refrPend() ? "disabled" : ""}>${refrPend() ? "Refresco pedido" : "Refrescar planilla"}</button>
+    <div class="row"><button class="btn" data-act="pkRefresh">Copiar a la planilla ahora</button>
     <button class="btn" data-act="expPB">Exportar Excel</button>${canEdit() ? `<button class="btn primary" data-act="pkNew">+ Agregar código</button>` : ""}</div></div>
   <div class="tabs">${fb("", "Todos", all.length)}${fb("su", "Sin ubicación", nSU)}${fb("sp", "Sin peso", nSP)}</div>
   <div class="row" style="margin-bottom:12px"><input id="kq" type="text" placeholder="Buscar por código o ubicación (ej: 14-I)…" value="${esc(S.p.kq || "")}" autocapitalize="characters" spellcheck="false" style="max-width:360px">
@@ -2711,14 +2711,11 @@ const ACT = {
   pkF(t){ S.p.f = t.dataset.f; render(); },
   async pkRefresh(){
     if(!guard()) return;
-    if(refrPend()) return toast("Ya hay un refresco pedido: " + nextCheck());
+    toast("Copiando a la planilla…");
     try{
-      const now = Date.now();
-      await S.db.doc("config/refresco").set({pedido:true, por:S.user, en:now});
-      REFR = {pedido:true, por:S.user, en:now};
-      addEv("refresco", {detalle:"Pidió refrescar la planilla Picking Serpiente"});
-      toast("Pedido registrado: " + nextCheck()); refresh(); if(S.view === "pk") render();
-    }catch(err){ toast(dbMsg(err)); }
+      const r = await fetch("/api/planilla/sincronizar", {method:"POST"}).then(x => x.json());
+      toast(r.error ? "No se pudo: " + r.error : r.omitido ? r.omitido : "Planilla al día" + (r.filas ? ` · ${r.filas} fila(s) actualizadas` : ""));
+    }catch(err){ toast("No se pudo conectar"); }
   },
   pkAdd(){ const l = $("#pk-list"); if(l){ const t = document.createElement("div"); t.innerHTML = pkRowHTML({}); l.appendChild(t.firstElementChild); } },
   pkDel(t){ const el = t.closest(".pk"); if(el) el.remove(); },

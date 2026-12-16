@@ -17,7 +17,13 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Cada 5 minutos reintenta copiar a la planilla lo que haya quedado pendiente.
+  "triggers": { "crons": ["*/5 * * * *"] },
   "vars": {
+    // Por ahora: COPIA DE PRUEBA de "Picking Serpiente". El día del cambio se pone la planilla real.
+    // Planilla donde se copian las ubicaciones de picking (hoja "Ubicaciones") y si la copia está encendida.
+    "PLANILLA_ID": "1JZix_VtzmChr3ICrXLeBax536uKUbC67hK31XIBZzEI",
+    "PLANILLA_ACTIVA": "1",
     // Acceso único del equipo. La contraseña va como SHA-256 (es "konecta").
     "AUTH_USER": "stock",
     "AUTH_PASS_SHA256": "5e18acda295236e9af002a96c1d53250beada9c23a7a8fdadba7009136bfe47d"
