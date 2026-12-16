@@ -96,6 +96,8 @@ export async function gfetch(token, url, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) {
     const m = j.error?.message || r.status;
+    const proj = /project (\d+)/.exec(String(m));
+    if (/has not been used|is disabled/.test(String(m)) && proj) throw new Error(`Falta activar "Google Sheets API" en la cuenta de Google del catálogo: https://console.developers.google.com/apis/api/sheets.googleapis.com/overview?project=${proj[1]}`);
     if (r.status === 403 || r.status === 404) throw new Error(`La planilla no deja escribir a la cuenta automática (${m}). Hay que compartirla como Editor con ${"{SA}"}.`);
     throw new Error("Google Sheets: " + m);
   }
