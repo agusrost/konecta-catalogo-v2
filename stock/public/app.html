@@ -152,6 +152,16 @@ textarea.code{font:13px/1.5 var(--f-mono);min-height:260px}
 .chkbig{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);user-select:none}
 .pkt td,.pkt th{padding-top:6px;padding-bottom:6px} .pkt a{color:inherit}
 .table-wrap.pkwrap{overflow:visible}
+.sugbar2{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 12px}
+.dd{position:relative}
+.ddb{font:600 13px var(--f-body);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer;white-space:nowrap}
+.ddb .muted{font-weight:500}
+.ddb::after{content:" ▾";color:var(--muted)}
+.dd.open .ddb{border-color:var(--ink)}
+.ddm{position:absolute;right:0;top:calc(100% + 6px);z-index:20;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgb(0 0 0 / .12);padding:6px;min-width:250px}
+.ddm label{display:flex;gap:9px;align-items:center;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px;white-space:nowrap;margin:0;text-transform:none;letter-spacing:0;color:var(--ink);font-weight:500}
+.ddm label:hover{background:var(--surface-2)}
+.ddm .ddx{border-top:1px solid var(--line);margin-top:4px;padding:6px 10px 2px;font-size:12px}
 .pkt thead th{position:sticky;top:var(--toph,57px);z-index:4;box-shadow:0 1px 0 var(--line)} .pkloc{font-size:16px}
 .chkbig input{width:22px;height:22px;accent-color:var(--ok)}
 .stepper{display:flex;align-items:center;gap:6px}
@@ -519,7 +529,7 @@ function pbSugHTML(){
   if(!PBST) return info + `<div class="empty"><b>Falta el stock de maspedidos</b>Tocá "Actualizar ahora".</div>`;
   const pie = R.enCamino ? `<p class="hint">${num(R.enCamino)} código${R.enCamino === 1 ? "" : "s"} ya repuesto${R.enCamino === 1 ? "" : "s"} con lo recolectado (en camino): si después de la próxima lectura de maspedidos todavía entra una caja, vuelve${R.enCamino === 1 ? "" : "n"} a aparecer.</p>` : "";
   if(!R.list.length && !R.gris.length) return info + `<div class="empty"><b>No hay nada para reponer</b>En ningún lugar con capacidad cargada entra una caja entera.</div>` + pie;
-  const L = sugFilter([...R.list, ...R.gris.map(x => ({...x, src:[]}))].map(x => x)).filter(x => !x.gris || !sugF().dep);
+  const L = sugFilter([...R.list, ...R.gris.map(x => ({...x, src:[]}))].map(x => x)).filter(x => !x.gris || !sugF().deps.length);
   const total = R.list.length + R.gris.length;
   return info + sugFiltHTML(L.length, total) + (L.length ? `<div class="list">${L.map(x => x.gris ? pbSugItemHTML(x) : pbSugItemHTML(x)).join("")}</div>` : `<div class="empty"><b>Nada con ese filtro</b>Probá con otro depósito o búsqueda.</div>`) + pie;
 }
@@ -586,22 +596,30 @@ function repoSugHTML(){
 }
 /* ===== filtros y orden de los listados de Sugerencias ===== */
 const SUG_ORD = [["pct-asc","% cubierto: de menor a mayor"],["pct-desc","% cubierto: de mayor a menor"],["rank","Ranking de ventas (más vendidos primero)"],["code","Código"]];
-function sugF(){ S.sugF = S.sugF || {dep:"", ord:"pct-asc", q:""}; return S.sugF; }
+document.addEventListener("click", e => { if(S.sugDD && !e.target.closest(".dd")){ S.sugDD = null; if(S.view === "sug") render(); } });
+function sugF(){ S.sugF = S.sugF || {deps:[], ord:"pct-asc", q:""}; return S.sugF; }
 function sugFilter(list){
   const F = sugF(); const q = F.q.trim().toUpperCase();
-  let out = list.map(x => F.dep ? {...x, srcAll:x.src, src:(x.src || []).filter(y => y.r.dep === F.dep)} : x).filter(x => !F.dep || x.src.length);
+  const ds = new Set(F.deps);
+  let out = list.map(x => ds.size ? {...x, srcAll:x.src, src:(x.src || []).filter(y => ds.has(y.r.dep))} : x).filter(x => !ds.size || x.src.length);
   if(q) out = out.filter(x => x.c.toUpperCase().includes(q) || desc(x.c).toUpperCase().includes(q));
   const rk = c => { const v = VENTAS.map.get(String(c).trim().toUpperCase()); return v ? v.pos : 1e9; };
   const by = {"pct-asc":(a,b) => a.pct - b.pct || Math.max(0, a.u) - Math.max(0, b.u), "pct-desc":(a,b) => b.pct - a.pct || Math.max(0, b.u) - Math.max(0, a.u), "rank":(a,b) => rk(a.c) - rk(b.c), "code":() => 0}[F.ord] || (() => 0);
   return out.sort((a,b) => by(a,b) || natCmp(a.c, b.c));
 }
+const SUG_ORD_CORTO = {"pct-asc":"% cubierto ↑", "pct-desc":"% cubierto ↓", "rank":"Ranking de ventas", "code":"Código"};
 function sugFiltHTML(shown, total){
-  const F = sugF();
-  return `<div class="row" style="gap:10px;margin:0 0 12px;flex-wrap:wrap">
-    <label class="sm muted">Depósito de origen <select data-in="sugf-dep">${[["","Todos"], ...depOrder().filter(d => d).map(d => [d, depName(d)])].map(([v,l]) => `<option value="${esc(v)}" ${F.dep === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
-    <label class="sm muted">Ordenar por <select data-in="sugf-ord">${SUG_ORD.map(([v,l]) => `<option value="${v}" ${F.ord === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
-    <input type="search" id="sugf-q" data-in="sugf-q" placeholder="Buscar código o descripción" value="${esc(F.q)}" style="max-width:260px">
-    <span class="sp"></span><span class="hint">${shown === total ? `${num(total)} código${total === 1 ? "" : "s"}` : `${num(shown)} de ${num(total)} códigos`}</span></div>`;
+  const F = sugF(); const deps = depOrder().filter(d => d); const ds = new Set(F.deps);
+  const depLbl = !ds.size ? "Todos" : ds.size === 1 ? depName([...ds][0]) : `${ds.size} depósitos`;
+  return `<div class="sugbar2">
+    <input id="sugf-q" type="text" data-in="sugf-q" placeholder="Buscar por código o descripción…" value="${esc(F.q)}" autocapitalize="characters" spellcheck="false" style="max-width:360px">
+    <span class="sp"></span>
+    <div class="dd ${S.sugDD === "dep" ? "open" : ""}"><button class="ddb" data-act="sugDD" data-n="dep"><span class="muted">Depósitos:</span> ${esc(depLbl)}</button>
+      ${S.sugDD === "dep" ? `<div class="ddm">${deps.map(d => `<label><input type="checkbox" data-in="sugf-dep" value="${esc(d)}" ${ds.has(d) ? "checked" : ""}> ${esc(depName(d))}</label>`).join("")}
+        <div class="ddx hint">${ds.size ? `<a href="#" data-act="sugDepAll">Ver todos</a>` : "Sin tildar = todos los depósitos"}</div></div>` : ""}</div>
+    <div class="dd ${S.sugDD === "ord" ? "open" : ""}"><button class="ddb" data-act="sugDD" data-n="ord"><span class="muted">Ordenar por:</span> ${esc(SUG_ORD_CORTO[F.ord] || "")}</button>
+      ${S.sugDD === "ord" ? `<div class="ddm">${SUG_ORD.map(([v,l]) => `<label><input type="radio" name="sugf-ord" data-in="sugf-ord" value="${v}" ${F.ord === v ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}</div>
+    <span class="hint">${shown === total ? `${num(total)} código${total === 1 ? "" : "s"}` : `${num(shown)} de ${num(total)} códigos`}</span></div>`;
 }
 function pbDepoRes(){
   const q = (S.p.dq || "").trim().toUpperCase();
@@ -2731,6 +2749,8 @@ const ACT = {
     const h = inp && inp.parentElement.nextElementSibling; if(h) h.textContent = `= ${num(v.n * s.r.cu)} u.`;
     const b = $("#pbbar"); if(b) b.innerHTML = pbBarHTML();
   },
+  sugDD(t){ S.sugDD = S.sugDD === t.dataset.n ? null : t.dataset.n; render(); },
+  sugDepAll(){ sugF().deps = []; render(); },
   repoReponer(t){
     if(!guard()) return;
     const x = repoSugList().list.find(y => y.k === t.dataset.key); if(!x) return toast("Esa sugerencia ya no está: se actualizó la lista");
@@ -3675,7 +3695,11 @@ document.addEventListener("input", e => {
   if(k === "perm"){ setPerm(t.dataset.u, t.checked, t); return; }
   if(k === "acap"){ const A = S.asig[t.dataset.key]; if(A) A.cap = t.value; return; }
   if(k === "sugf-dep" || k === "sugf-ord" || k === "sugf-q"){
-    const F = sugF(); F[k.slice(5)] = t.value; S.sugStale = false; render();
+    const F = sugF();
+    if(k === "sugf-dep"){ const ds = new Set(F.deps); if(t.checked) ds.add(t.value); else ds.delete(t.value); F.deps = depOrder().filter(d => ds.has(d)); }
+    else if(k === "sugf-ord"){ F.ord = t.value; S.sugDD = null; }
+    else F.q = t.value;
+    S.sugStale = false; render();
     if(k === "sugf-q"){ const i = $("#sugf-q"); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
     return;
   }
