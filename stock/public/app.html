@@ -529,9 +529,14 @@ function pbSugHTML(){
   if(!PBST) return info + `<div class="empty"><b>Falta el stock de maspedidos</b>Tocá "Actualizar ahora".</div>`;
   const pie = R.enCamino ? `<p class="hint">${num(R.enCamino)} código${R.enCamino === 1 ? "" : "s"} ya repuesto${R.enCamino === 1 ? "" : "s"} con lo recolectado (en camino): si después de la próxima lectura de maspedidos todavía entra una caja, vuelve${R.enCamino === 1 ? "" : "n"} a aparecer.</p>` : "";
   if(!R.list.length && !R.gris.length) return info + `<div class="empty"><b>No hay nada para reponer</b>En ningún lugar con capacidad cargada entra una caja entera.</div>` + pie;
-  const L = sugFilter([...R.list, ...R.gris.map(x => ({...x, src:[]}))].map(x => x)).filter(x => !x.gris || !sugF().deps.length);
-  const total = R.list.length + R.gris.length;
-  return info + sugFiltHTML(L.length, total) + (L.length ? `<div class="list">${L.map(x => x.gris ? pbSugItemHTML(x) : pbSugItemHTML(x)).join("")}</div>` : `<div class="empty"><b>Nada con ese filtro</b>Probá con otro depósito o búsqueda.</div>`) + pie;
+  const dep = recDepGet();
+  if(!dep){
+    const deps = depOrder().filter(d => d);
+    return info + `<div class="empty" style="text-align:left"><b>¿En qué depósito estás?</b>Elegí el depósito y te muestro los códigos que podés llevar a picking con las cajas disponibles ahí.
+      <div class="row" style="gap:8px;margin-top:12px;flex-wrap:wrap">${deps.map(d => { const n = sugFilter(R.list, [d]).length; return `<button class="btn ${n ? "primary" : ""}" data-act="recDepSet" data-d="${esc(d)}">${esc(depName(d))} <span class="muted">· ${num(n)} código${n === 1 ? "" : "s"}</span></button>`; }).join("")}</div></div>` + pie;
+  }
+  const L = sugFilter(R.list, [dep]);
+  return info + sugFiltHTML(L.length, L.length, dep) + (L.length ? `<div class="list">${L.map(pbSugItemHTML).join("")}</div>` : `<div class="empty"><b>No hay nada para llevar desde ${esc(depName(dep))}</b>${sugF().q ? "Probá con otra búsqueda o" : "Probá"} con otro depósito.</div>`) + pie;
 }
 /* ===== Reposición sugerida: lugares de picking de una caja (pasillos 7–15, 200–205, 300 y 301) =====
    100% = una caja (la de menos unidades del código en cualquier depósito). Se sugiere cuando hay menos del 50%. */
@@ -597,10 +602,12 @@ function repoSugHTML(){
 /* ===== filtros y orden de los listados de Sugerencias ===== */
 const SUG_ORD = [["pct-asc","% cubierto: de menor a mayor"],["pct-desc","% cubierto: de mayor a menor"],["rank","Ranking de ventas (más vendidos primero)"],["code","Código"]];
 document.addEventListener("click", e => { if(S.sugDD && !e.target.closest(".dd")){ S.sugDD = null; if(S.view === "sug") render(); } });
+/* depósito donde está el usuario (Recolección sugerida); queda guardado en este dispositivo */
+function recDepGet(){ if(S.recDep === undefined){ try{ S.recDep = localStorage.getItem("konecta-rec-dep") || ""; }catch(e){ S.recDep = ""; } } return S.recDep && depOrder().includes(S.recDep) ? S.recDep : ""; }
 function sugF(){ S.sugF = S.sugF || {deps:[], ord:"pct-asc", q:""}; return S.sugF; }
-function sugFilter(list){
+function sugFilter(list, depsOver){
   const F = sugF(); const q = F.q.trim().toUpperCase();
-  const ds = new Set(F.deps);
+  const ds = new Set(depsOver || F.deps);
   let out = list.map(x => ds.size ? {...x, srcAll:x.src, src:(x.src || []).filter(y => ds.has(y.r.dep))} : x).filter(x => !ds.size || x.src.length);
   if(q) out = out.filter(x => x.c.toUpperCase().includes(q) || desc(x.c).toUpperCase().includes(q));
   const rk = c => { const v = VENTAS.map.get(String(c).trim().toUpperCase()); return v ? v.pos : 1e9; };
@@ -608,15 +615,15 @@ function sugFilter(list){
   return out.sort((a,b) => by(a,b) || natCmp(a.c, b.c));
 }
 const SUG_ORD_CORTO = {"pct-asc":"% cubierto ↑", "pct-desc":"% cubierto ↓", "rank":"Ranking de ventas", "code":"Código"};
-function sugFiltHTML(shown, total){
+function sugFiltHTML(shown, total, recDep){
   const F = sugF(); const deps = depOrder().filter(d => d); const ds = new Set(F.deps);
   const depLbl = !ds.size ? "Todos" : ds.size === 1 ? depName([...ds][0]) : `${ds.size} depósitos`;
   return `<div class="sugbar2">
     <input id="sugf-q" type="text" data-in="sugf-q" placeholder="Buscar por código o descripción…" value="${esc(F.q)}" autocapitalize="characters" spellcheck="false" style="max-width:360px">
     <span class="sp"></span>
-    <div class="dd ${S.sugDD === "dep" ? "open" : ""}"><button class="ddb" data-act="sugDD" data-n="dep"><span class="muted">Depósitos:</span> ${esc(depLbl)}</button>
+    ${recDep ? `<button class="ddb" data-act="recDepSet" data-d="" title="Cambiar de depósito"><span class="muted">Estás en:</span> ${esc(depName(recDep))}</button>` : `<div class="dd ${S.sugDD === "dep" ? "open" : ""}"><button class="ddb" data-act="sugDD" data-n="dep"><span class="muted">Depósitos:</span> ${esc(depLbl)}</button>
       ${S.sugDD === "dep" ? `<div class="ddm">${deps.map(d => `<label><input type="checkbox" data-in="sugf-dep" value="${esc(d)}" ${ds.has(d) ? "checked" : ""}> ${esc(depName(d))}</label>`).join("")}
-        <div class="ddx hint">${ds.size ? `<a href="#" data-act="sugDepAll">Ver todos</a>` : "Sin tildar = todos los depósitos"}</div></div>` : ""}</div>
+        <div class="ddx hint">${ds.size ? `<a href="#" data-act="sugDepAll">Ver todos</a>` : "Sin tildar = todos los depósitos"}</div></div>` : ""}</div>`}
     <div class="dd ${S.sugDD === "ord" ? "open" : ""}"><button class="ddb" data-act="sugDD" data-n="ord"><span class="muted">Ordenar por:</span> ${esc(SUG_ORD_CORTO[F.ord] || "")}</button>
       ${S.sugDD === "ord" ? `<div class="ddm">${SUG_ORD.map(([v,l]) => `<label><input type="radio" name="sugf-ord" data-in="sugf-ord" value="${v}" ${F.ord === v ? "checked" : ""}> ${esc(l)}</label>`).join("")}</div>` : ""}</div>
     <span class="hint">${shown === total ? `${num(total)} código${total === 1 ? "" : "s"}` : `${num(shown)} de ${num(total)} códigos`}</span></div>`;
@@ -2749,6 +2756,7 @@ const ACT = {
     const h = inp && inp.parentElement.nextElementSibling; if(h) h.textContent = `= ${num(v.n * s.r.cu)} u.`;
     const b = $("#pbbar"); if(b) b.innerHTML = pbBarHTML();
   },
+  recDepSet(t){ S.recDep = t.dataset.d || ""; S.pbSel = {}; try{ localStorage.setItem("konecta-rec-dep", S.recDep); }catch(e){} render(); },
   sugDD(t){ S.sugDD = S.sugDD === t.dataset.n ? null : t.dataset.n; render(); },
   sugDepAll(){ sugF().deps = []; render(); },
   repoReponer(t){
