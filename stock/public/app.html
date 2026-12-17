@@ -501,7 +501,7 @@ function pbSugItemHTML(x){
     <div class="row" style="margin-top:6px"><span class="dep-tag">Planta Baja</span>${pbLocTxt(x.c).map(t => `<b class="mono pkloc">${esc(t)}</b>`).join(" ")}
       <span class="muted">Stock <b>${num(x.u)}</b> u. (${esc(pbComp(x.u, pbCu(x.c)))}) · capacidad <b>${num(x.cap)}</b> u. · libre <b>${num(x.free)}</b> u.</span>${x.cam ? `<span class="chip info" title="Recolectado para reponer: todavía no figura en maspedidos">En camino ${num(x.cam)} u.</span>` : ""}</div>
     <div class="sugsrc"><div class="row"><span class="muted sm">Traer de</span>
-      <select data-in="pbsrc" data-key="${esc(x.k)}" style="max-width:520px">${x.src.map(y => `<option value="${esc(y.r.id)}" ${y.r.id === v.row ? "selected" : ""}>${esc(locTxt(y.r))} · cajas de ${num(y.r.cu)} u. · ${num(y.free)} libre${y.free === 1 ? "" : "s"}</option>`).join("")}</select>
+      <select data-in="pbsrc" data-key="${esc(x.k)}" style="max-width:520px">${x.src.map(y => `<option value="${esc(y.r.id)}" ${y.r.id === v.row ? "selected" : ""}>${esc(locTxt(y.r))} · cajas de ${num(y.r.cu)} u. · ${num(y.free)} disponible${y.free === 1 ? "" : "s"}</option>`).join("")}</select>
       <span class="sp"></span><span>Sugerido: <b>${num(v.n)} caja${v.n === 1 ? "" : "s"}</b> <span class="muted">(${num(v.n * s.r.cu)} u.)</span></span>
       <button class="btn primary" data-act="pbRecolectar" data-key="${esc(x.k)}">Recolectar</button></div></div>
   </div>`;
@@ -524,11 +524,11 @@ function pbSugHTML(){
 /* ===== Reposición sugerida: lugares de picking de una caja (pasillos 7–15, 200–205, 300 y 301) =====
    100% = una caja (la de menos unidades del código en cualquier depósito). Se sugiere cuando hay menos del 50%. */
 const REPO_PAS = new Set([7,8,9,10,11,12,13,14,15,200,201,202,203,204,205,300,301].map(String));
-function repoCap(c){ const rows = (stock().byCode.get(codeOf(c)) || []).filter(r => r.dep !== "PB" && !isSD(r) && r.cu > 0); return rows.length ? Math.min(...rows.map(r => r.cu)) : null; }
+function repoCap(c){ const rows = (stock().byCode.get(codeOf(c)) || []).filter(r => r.dep !== "PB" && !isSD(r) && r.cu > 0 && !r.parcial);   /* las cajas abiertas (resto de una parcialidad) no cuentan */ return rows.length ? Math.min(...rows.map(r => r.cu)) : null; }
 /* unidades repuestas después de la última lectura de maspedidos (todavía no figuran en su stock) */
 function repoEnCamino(c){
   const k = pkKey(c), en = (PBST && PBST.en) || 0; let u = 0;
-  for(const m of S.movs) if(m.tipo === "reposicion" && (m.fecha || 0) > en) for(const l of m.lineas || []) if(pkKey(l.c) === k) u += (+l.cj || 0) * (+l.cu || 0);
+  for(const m of S.movs) if(m.tipo === "reposicion" && (m.fecha || 0) > en) for(const l of m.lineas || []) if(pkKey(l.c) === k && l.d && l.d.dep === "PB") u += l.u != null ? +l.u : (+l.cj || 0) * (+l.cu || 0);
   return u;
 }
 function repoSrc(c){
@@ -567,9 +567,9 @@ function repoItemHTML(x){
     <div class="row" style="margin-top:6px"><span class="dep-tag">Planta Baja</span><b class="mono pkloc">${esc(pbTxt(x.loc))}</b>
       <span class="muted">Stock <b>${num(x.u)}</b> u. · una caja = <b>${num(x.cap)}</b> u.</span>${x.cam ? `<span class="chip info" title="Repuesto: todavía no figura en maspedidos">Repuesto ${num(x.cam)} u.</span>` : ""}</div>
     ${!x.src.length ? `<div class="sugsrc"><span class="chip neutral">No hay cajas de este código en ningún depósito</span></div>` : `<div class="sugsrc">
-      ${x.enK ? `<p class="hint" style="margin:0 0 6px">En Konecta: ${dondeK.map(y => `<b>${esc(locTxt(y.r).replace(/^Konecta · /, ""))}</b> (cajas de ${num(y.r.cu)} u. · ${num(y.free)} libre${y.free === 1 ? "" : "s"})`).join(" · ")}</p>` : `<p style="margin:0 0 6px"><span class="chip warn">No hay cajas en Konecta</span> <span class="hint">Hay que traerla de otro depósito.</span></p>`}
+      ${x.enK ? `<p class="hint" style="margin:0 0 6px">En Konecta: ${dondeK.map(y => `<b>${esc(locTxt(y.r).replace(/^Konecta · /, ""))}</b> (cajas de ${num(y.r.cu)} u. · ${num(y.free)} disponible${y.free === 1 ? "" : "s"})`).join(" · ")}</p>` : `<p style="margin:0 0 6px"><span class="chip warn">No hay cajas en Konecta</span> <span class="hint">Hay que traerla de otro depósito.</span></p>`}
       <div class="row"><span class="muted sm">Reponer desde</span>
-      <select data-in="repsrc" data-key="${esc(x.k)}" style="max-width:520px">${x.src.map(y => `<option value="${esc(y.r.id)}" ${y.r.id === v.row ? "selected" : ""}>${esc(locTxt(y.r))} · cajas de ${num(y.r.cu)} u. · ${num(y.free)} libre${y.free === 1 ? "" : "s"}</option>`).join("")}</select>
+      <select data-in="repsrc" data-key="${esc(x.k)}" style="max-width:520px">${x.src.map(y => `<option value="${esc(y.r.id)}" ${y.r.id === v.row ? "selected" : ""}>${esc(locTxt(y.r))} · ${y.r.parcial ? "caja abierta" : "cajas"} de ${num(y.r.cu)} u. · ${num(y.free)} disponible${y.free === 1 ? "" : "s"}</option>`).join("")}</select>
       <span class="sp"></span><button class="btn primary" data-act="repoReponer" data-key="${esc(x.k)}">Reponer</button></div></div>`}
   </div>`;
 }
@@ -662,7 +662,7 @@ function stock(){
     const did = idx.get(k);
     const dr = did ? rows.get(did) : null;
     if(dr) dr.cj += l.cj;
-    else { const n = {id:"n:" + k, c:l.c, ...pick(l.d, LOCF), cj:l.cj, cu:l.cu}; rows.set(n.id, n); reindex(n); if(!codeRows.has(n.c)) codeRows.set(n.c, new Set()); codeRows.get(n.c).add(n.id); }
+    else { const n = {id:"n:" + k, c:l.c, ...pick(l.d, LOCF), cj:l.cj, cu:l.cu, ...(l0.restoParcial ? {parcial:true} : {})}; rows.set(n.id, n); reindex(n); if(!codeRows.has(n.c)) codeRows.set(n.c, new Set()); codeRows.get(n.c).add(n.id); }
    }
    for(const c of cs){
     const a = antes.get(c), d = fuera(c);
@@ -2713,33 +2713,75 @@ const ACT = {
     if(!guard()) return;
     const x = repoSugList().list.find(y => y.k === t.dataset.key); if(!x) return toast("Esa sugerencia ya no está: se actualizó la lista");
     const v = repoSel(x); if(!v.s) return; const r = v.s.r; const maxCj = v.s.free;
+    const deps = depOrder().filter(d => d);
+    const f = (id, lab, val) => `<label>${lab}<input type="text" id="${id}" value="${esc(val ?? "")}" autocapitalize="characters"></label>`;
     modal({title:`Reponer · ${x.c}`, html:`<p class="muted">${esc(desc(x.c))}</p>
-      <p>De <b>${esc(locTxt(r))}</b> · cajas de <b>${num(r.cu)}</b> u. · ${num(maxCj)} libre${maxCj === 1 ? "" : "s"}<br>A <b>Planta Baja ${esc(pbTxt(x.loc))}</b> · stock ${num(x.u)} u.</p>
-      <label class="f">¿Cuántas cajas repusiste?<input id="rp-n" type="number" inputmode="numeric" min="1" max="${maxCj}" value="1" style="max-width:140px"></label>
-      <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:10px"><input id="rp-z" type="checkbox"> Hice la transferencia en Zeus a Planta Baja</label>
+      <p>De <b>${esc(locTxt(r))}</b> · cajas de <b>${num(r.cu)}</b> u. · ${num(maxCj)} disponible${maxCj === 1 ? "" : "s"}<br>A <b>Planta Baja ${esc(pbTxt(x.loc))}</b> · stock ${num(x.u)} u.</p>
+      <div class="row" style="gap:16px;margin:6px 0 10px">
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="rp-t" value="caja" checked> Caja cerrada</label>
+        <label style="display:flex;gap:6px;align-items:center"><input type="radio" name="rp-t" value="parcial"> Parcialidad</label></div>
+      <label class="f">¿Cuántas unidades repusiste?<input id="rp-u" type="number" inputmode="numeric" min="1" value="${r.cu}" style="max-width:160px"></label>
+      <p class="hint" id="rp-h"></p>
+      <div id="rp-resto" hidden style="border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-top:8px">
+        <b>¿Dónde quedó el resto de la caja?</b> <span class="hint" id="rp-rh"></span>
+        <div class="dest" style="grid-template-columns:repeat(3,minmax(0,1fr));margin-top:8px">
+          <label>Depósito<select id="rp-dep">${deps.map(d => `<option value="${esc(d)}" ${d === r.dep ? "selected" : ""}>${esc(depName(d))}</option>`).join("")}</select></label>
+          <span id="rp-ubi-w">${f("rp-ubi", "UBI", r.ubi)}</span>${f("rp-pas", "Pasillo", r.pas)}${f("rp-lado", "Lado", r.lado)}${f("rp-rack", "Rack", r.rack)}${f("rp-est", "Estante", r.est)}
+        </div></div>
+      <label class="f" style="display:flex;gap:8px;align-items:center;margin-top:12px"><input id="rp-z" type="checkbox"> Hice la transferencia en Zeus a Planta Baja</label>
       <p class="hint">Va directo a Planta Baja: no pasa por Pendientes de ingreso ni control.</p><div id="rp-err" class="errors" hidden></div>`,
       actions:[{label:"Cancelar"}, {label:"Confirmar", primary:true, onClick: async () => {
         if(!guard() || S.repoBusy) return false;
         const err = m => { $("#rp-err").textContent = m; $("#rp-err").hidden = false; return false; };
-        const n = Number($("#rp-n").value);
-        if(!Number.isInteger(n) || n < 1) return err("Cargá un número entero de cajas, mayor a 0.");
+        const tipo = document.querySelector('input[name="rp-t"]:checked').value;
+        const u = Number($("#rp-u").value);
+        if(!$("#rp-z").checked) return err("Tildá la transferencia de Zeus para confirmar.");
+        if(!Number.isInteger(u) || u < 1) return err("Cargá las unidades repuestas: un número entero mayor a 0.");
         const r2 = stock().rows.get(r.id); const free = r2 ? r2.cj - (reservas().m.get(r.id) || 0) : 0;
-        if(n > free) return err(`En ${locTxt(r)} hay ${free} caja(s) libre(s).`);
-        if(!$("#rp-z").checked) return err("Tildá la transferencia de Zeus: sin eso maspedidos no se entera de la reposición.");
-        S.repoBusy = true; const now = Date.now();
+        const now = Date.now(); const zeus = {zeusPor:S.user, zeusEn:now};
+        let lineas, det;
+        if(tipo === "caja"){
+          if(u % r.cu) return err(`Caja cerrada: las unidades tienen que ser cajas enteras de ${r.cu} (${r.cu}, ${r.cu * 2}, …). Si abriste una caja, elegí Parcialidad.`);
+          const n = u / r.cu;
+          if(n > free) return err(`En ${locTxt(r)} hay ${free} caja(s) disponible(s).`);
+          lineas = [{c:r.c, o:{id:r.id, ...locOf(r)}, d:cleanDest({dep:"PB"}), cj:n, cu:r.cu, u, ...zeus}];
+          det = `${n} caja(s) cerrada(s) de ${r.cu} u.`;
+        } else {
+          if(u >= r.cu) return err(`Parcialidad: tienen que ser menos de ${r.cu} unidades (una caja). Si fue la caja entera, elegí Caja cerrada.`);
+          if(free < 1) return err(`En ${locTxt(r)} no hay cajas disponibles.`);
+          const d = {dep:$("#rp-dep").value, ubi:$("#rp-ubi").value, pas:$("#rp-pas").value, lado:$("#rp-lado").value, rack:$("#rp-rack").value, est:$("#rp-est").value};
+          if(!destOk(d)) return err("Completá dónde quedó el resto de la caja: depósito, pasillo, lado, rack y estante" + (d.dep === "K" ? " (y UBI en Konecta)." : "."));
+          const resto = r.cu - u, dc = cleanDest(d);
+          lineas = [{c:r.c, o:{id:r.id, ...locOf(r)}, d:cleanDest({dep:"PB"}), cj:1, cu:r.cu, u, parcial:true, ...zeus},
+                    {c:r.c, o:null, d:dc, cj:1, cu:resto, restoParcial:true}];
+          det = `${u} u. de una caja de ${r.cu} (el resto, ${resto} u., quedó en ${locTxt(dc)})`;
+        }
+        S.repoBusy = true;
         try{
-          await S.db.collection("movimientos").add({tipo:"reposicion", fecha:now, usuario:S.user, nota:`Reposición de picking · ${pbTxt(x.loc)}`, lineas:[{c:r.c, o:{id:r.id, ...locOf(r)}, d:cleanDest({dep:"PB"}), cj:n, cu:r.cu, zeusPor:S.user, zeusEn:now}]});
-          toast(`Repuesto: ${n} caja(s) de ${r.c} en Planta Baja`); render();
+          await S.db.collection("movimientos").add({tipo:"reposicion", fecha:now, usuario:S.user, nota:`Reposición de picking · ${pbTxt(x.loc)} · ${det}`, lineas});
+          toast(`Repuesto: ${num(u)} u. de ${r.c} en Planta Baja`); render();
         }catch(e){ return err(dbMsg(e)); }
         finally{ S.repoBusy = false; }
       }}]});
+    const ok = document.querySelector("#modal button.primary"); const z = $("#rp-z");
+    const sync = () => { if(ok) ok.disabled = !z.checked; };
+    z.onchange = sync; sync();
+    const upd = () => {
+      const tipo = document.querySelector('input[name="rp-t"]:checked').value; const u = +$("#rp-u").value || 0;
+      $("#rp-resto").hidden = tipo !== "parcial";
+      $("#rp-ubi-w").hidden = $("#rp-dep").value !== "K";
+      $("#rp-h").textContent = tipo === "caja" ? (u && u % r.cu === 0 ? `= ${u / r.cu} caja(s) cerrada(s)` : `Cajas enteras de ${r.cu} u.`) : (u > 0 && u < r.cu ? `Se abre una caja de ${r.cu} u.: van ${u} a picking` : `Menos de ${r.cu} u.`);
+      $("#rp-rh").textContent = tipo === "parcial" && u > 0 && u < r.cu ? `(${r.cu - u} u.)` : "";
+    };
+    document.querySelectorAll('input[name="rp-t"]').forEach(e => e.onchange = () => { if(e.value === "caja" && e.checked) $("#rp-u").value = r.cu; upd(); sync(); });
+    $("#rp-u").oninput = upd; $("#rp-dep").onchange = upd; upd();
   },
   pbRecolectar(t){
     if(!guard()) return;
     const x = pbSugList().list.find(y => y.k === t.dataset.key); if(!x) return toast("Esa sugerencia ya no está: se actualizó la lista");
     const v = pbSel(x); const r = v.s.r; const maxCj = v.s.free;
     modal({title:`Recolectar · ${x.c}`, html:`<p class="muted">${esc(desc(x.c))}</p>
-      <p>De <b>${esc(locTxt(r))}</b> · cajas de <b>${num(r.cu)}</b> u. · ${num(maxCj)} libre${maxCj === 1 ? "" : "s"}<br>Para <b>Planta Baja ${esc(pbLocTxt(x.c).join(" / "))}</b> · libre ${num(x.free)} u. · sugerido <b>${num(v.n)}</b> caja${v.n === 1 ? "" : "s"}</p>
+      <p>De <b>${esc(locTxt(r))}</b> · cajas de <b>${num(r.cu)}</b> u. · ${num(maxCj)} disponible${maxCj === 1 ? "" : "s"}<br>Para <b>Planta Baja ${esc(pbLocTxt(x.c).join(" / "))}</b> · libre ${num(x.free)} u. · sugerido <b>${num(v.n)}</b> caja${v.n === 1 ? "" : "s"}</p>
       <label class="f">¿Cuántas cajas agarraste?<input id="pbr-n" type="number" inputmode="numeric" min="1" max="${maxCj}" value="${v.n}" style="max-width:140px"></label>
       <p class="hint" id="pbr-h">= ${num(v.n * r.cu)} u.</p><div id="pbr-err" class="errors" hidden></div>`,
       actions:[{label:"Cancelar"}, {label:"Confirmar", primary:true, onClick: async () => {
@@ -2748,7 +2790,7 @@ const ACT = {
         const err = m => { $("#pbr-err").textContent = m; $("#pbr-err").hidden = false; return false; };
         if(!Number.isInteger(n) || n < 1) return err("Cargá un número entero de cajas, mayor a 0.");
         const r2 = stock().rows.get(r.id); const free = r2 ? r2.cj - (reservas().m.get(r.id) || 0) : 0;
-        if(n > free) return err(`En ${locTxt(r)} hay ${free} caja(s) libre(s).`);
+        if(n > free) return err(`En ${locTxt(r)} hay ${free} caja(s) disponible(s).`);
         S.pbBusy = true; const now = Date.now(); const lista = "REPO-" + now.toString(36);
         try{
           const lineas = [{k:uid(), rowId:r.id, c:r.c, ...locOf(r), cj:n, cu:r.cu, extra:0, sd:false, pedido:n * r.cu, aviso:"Reposición de Planta Baja (picking)", chk:true, chkPor:S.user, chkEn:now, rec:n, recCu:null, nota:""}];
