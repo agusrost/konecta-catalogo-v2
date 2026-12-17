@@ -519,7 +519,9 @@ function pbSugHTML(){
   if(!PBST) return info + `<div class="empty"><b>Falta el stock de maspedidos</b>Tocá "Actualizar ahora".</div>`;
   const pie = R.enCamino ? `<p class="hint">${num(R.enCamino)} código${R.enCamino === 1 ? "" : "s"} ya repuesto${R.enCamino === 1 ? "" : "s"} con lo recolectado (en camino): si después de la próxima lectura de maspedidos todavía entra una caja, vuelve${R.enCamino === 1 ? "" : "n"} a aparecer.</p>` : "";
   if(!R.list.length && !R.gris.length) return info + `<div class="empty"><b>No hay nada para reponer</b>En ningún lugar con capacidad cargada entra una caja entera.</div>` + pie;
-  return info + `<div class="list">${R.list.map(pbSugItemHTML).join("")}${R.gris.map(pbSugItemHTML).join("")}</div>` + pie;
+  const L = sugFilter([...R.list, ...R.gris.map(x => ({...x, src:[]}))].map(x => x)).filter(x => !x.gris || !sugF().dep);
+  const total = R.list.length + R.gris.length;
+  return info + sugFiltHTML(L.length, total) + (L.length ? `<div class="list">${L.map(x => x.gris ? pbSugItemHTML(x) : pbSugItemHTML(x)).join("")}</div>` : `<div class="empty"><b>Nada con ese filtro</b>Probá con otro depósito o búsqueda.</div>`) + pie;
 }
 /* ===== Reposición sugerida: lugares de picking de una caja (pasillos 7–15, 200–205, 300 y 301) =====
    100% = una caja (la de menos unidades del código en cualquier depósito). Se sugiere cuando hay menos del 50%. */
@@ -561,7 +563,7 @@ function repoSel(x){
 }
 function repoItemHTML(x){
   const v = repoSel(x); const tone = x.pct < 0.33 ? "err" : "warn";
-  const dondeK = x.src.filter(y => y.r.dep === "K");
+  const dondeK = (x.srcAll || x.src).filter(y => y.r.dep === "K");
   return `<div class="sugi" style="border-left:5px solid var(--${x.src.length ? tone : "line"})${x.src.length ? "" : ";opacity:.75"}">
     <div class="row"><span class="code">${esc(x.c)}</span><span class="desc">${esc(desc(x.c))}</span><span class="sp"></span><span class="chip ${tone}">${Math.round(x.pct * 100)}% de una caja</span></div>
     <div class="row" style="margin-top:6px"><span class="dep-tag">Planta Baja</span><b class="mono pkloc">${esc(pbTxt(x.loc))}</b>
@@ -579,7 +581,27 @@ function repoSugHTML(){
   if(!PBST) return info + `<div class="empty"><b>Falta el stock de maspedidos</b>Tocá "Actualizar ahora".</div>`;
   const pie = R.enCamino ? `<p class="hint">${num(R.enCamino)} código${R.enCamino === 1 ? "" : "s"} ya repuesto${R.enCamino === 1 ? "" : "s"}: se confirma con la próxima lectura de maspedidos.</p>` : "";
   if(!R.list.length) return info + `<div class="empty"><b>No hay nada para reponer</b>Todos los lugares de picking de esos pasillos tienen al menos media caja.</div>` + pie;
-  return info + `<div class="list">${R.list.map(repoItemHTML).join("")}</div>` + pie;
+  const L = sugFilter(R.list);
+  return info + sugFiltHTML(L.length, R.list.length) + (L.length ? `<div class="list">${L.map(repoItemHTML).join("")}</div>` : `<div class="empty"><b>Nada con ese filtro</b>Probá con otro depósito o búsqueda.</div>`) + pie;
+}
+/* ===== filtros y orden de los listados de Sugerencias ===== */
+const SUG_ORD = [["pct-asc","% cubierto: de menor a mayor"],["pct-desc","% cubierto: de mayor a menor"],["rank","Ranking de ventas (más vendidos primero)"],["code","Código"]];
+function sugF(){ S.sugF = S.sugF || {dep:"", ord:"pct-asc", q:""}; return S.sugF; }
+function sugFilter(list){
+  const F = sugF(); const q = F.q.trim().toUpperCase();
+  let out = list.map(x => F.dep ? {...x, srcAll:x.src, src:(x.src || []).filter(y => y.r.dep === F.dep)} : x).filter(x => !F.dep || x.src.length);
+  if(q) out = out.filter(x => x.c.toUpperCase().includes(q) || desc(x.c).toUpperCase().includes(q));
+  const rk = c => { const v = VENTAS.map.get(String(c).trim().toUpperCase()); return v ? v.pos : 1e9; };
+  const by = {"pct-asc":(a,b) => a.pct - b.pct || Math.max(0, a.u) - Math.max(0, b.u), "pct-desc":(a,b) => b.pct - a.pct || Math.max(0, b.u) - Math.max(0, a.u), "rank":(a,b) => rk(a.c) - rk(b.c), "code":() => 0}[F.ord] || (() => 0);
+  return out.sort((a,b) => by(a,b) || natCmp(a.c, b.c));
+}
+function sugFiltHTML(shown, total){
+  const F = sugF();
+  return `<div class="row" style="gap:10px;margin:0 0 12px;flex-wrap:wrap">
+    <label class="sm muted">Depósito de origen <select data-in="sugf-dep">${[["","Todos"], ...depOrder().filter(d => d).map(d => [d, depName(d)])].map(([v,l]) => `<option value="${esc(v)}" ${F.dep === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <label class="sm muted">Ordenar por <select data-in="sugf-ord">${SUG_ORD.map(([v,l]) => `<option value="${v}" ${F.ord === v ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <input type="search" id="sugf-q" data-in="sugf-q" placeholder="Buscar código o descripción" value="${esc(F.q)}" style="max-width:260px">
+    <span class="sp"></span><span class="hint">${shown === total ? `${num(total)} código${total === 1 ? "" : "s"}` : `${num(shown)} de ${num(total)} códigos`}</span></div>`;
 }
 function pbDepoRes(){
   const q = (S.p.dq || "").trim().toUpperCase();
@@ -3652,6 +3674,11 @@ document.addEventListener("input", e => {
   const t = e.target; const k = t.dataset.in; if(!k) return;
   if(k === "perm"){ setPerm(t.dataset.u, t.checked, t); return; }
   if(k === "acap"){ const A = S.asig[t.dataset.key]; if(A) A.cap = t.value; return; }
+  if(k === "sugf-dep" || k === "sugf-ord" || k === "sugf-q"){
+    const F = sugF(); F[k.slice(5)] = t.value; S.sugStale = false; render();
+    if(k === "sugf-q"){ const i = $("#sugf-q"); if(i){ i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }
+    return;
+  }
   if(k === "repsrc"){ S.repoSel = S.repoSel || {}; S.repoSel[t.dataset.key] = {row:t.value}; S.sugStale = false; render(); return; }
   if(k === "pbq" || k === "pbsrc"){
     const x = pbSugList().list.find(y => y.k === t.dataset.key); if(!x) return;
