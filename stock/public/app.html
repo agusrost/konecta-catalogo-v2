@@ -150,7 +150,9 @@ textarea.code{font:13px/1.5 var(--f-mono);min-height:260px}
 .pick .qty b{font-family:var(--f-mono);font-size:20px}
 .pick-ctl{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 .chkbig{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer;padding:8px 12px;border:1px solid var(--line);border-radius:8px;background:var(--surface-2);user-select:none}
-.pkt td,.pkt th{padding-top:6px;padding-bottom:6px} .pkt a{color:inherit} .pkloc{font-size:16px}
+.pkt td,.pkt th{padding-top:6px;padding-bottom:6px} .pkt a{color:inherit}
+.table-wrap.pkwrap{overflow:visible}
+.pkt thead th{position:sticky;top:var(--toph,57px);z-index:4;box-shadow:0 1px 0 var(--line)} .pkloc{font-size:16px}
 .chkbig input{width:22px;height:22px;accent-color:var(--ok)}
 .stepper{display:flex;align-items:center;gap:6px}
 .stepper button{width:40px;height:40px;font:700 20px var(--f-body);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:8px;cursor:pointer}
@@ -2451,10 +2453,11 @@ after(){ const q = $("#kq"); if(q){ q.oninput = () => { S.p.kq = q.value; $("#re
 function pkRes(){
   const rows = pkFiltered();
   if(!rows.length) return `<div class="empty"><b>Sin resultados</b>Ningún código o ubicación coincide.</div>`;
-  const LIM = 700; const shown = rows.slice(0, LIM); const ed = canEdit();
-  return `<p class="hint" style="margin-bottom:8px">${num(rows.length)} fila${rows.length === 1 ? "" : "s"} en orden de serpiente${rows.length > LIM ? ` · se muestran las primeras ${LIM} (buscá o exportá para ver todas)` : ""}. Es referencia de picking: no suma stock.</p>
-  <div class="table-wrap"><table class="pkt"><thead><tr><th>Código</th><th>Descripción</th><th>P</th><th>L</th><th>C</th><th>E</th><th>Ubicación</th><th class="n">PESO (Gr.)</th><th>Modificado</th>${ed ? "<th></th>" : ""}</tr></thead><tbody>
+  const shown = rows; const ed = canEdit();
+  return `<p class="hint" style="margin-bottom:8px">${num(rows.length)} fila${rows.length === 1 ? "" : "s"} en orden de serpiente. ${PBST && PBST.en ? `Stock de Planta Baja según maspedidos: ${fmtT(PBST.en)}.` : "Todavía no se trajo el stock de Planta Baja de maspedidos."}</p>
+  <div class="table-wrap pkwrap"><table class="pkt"><thead><tr><th>Código</th><th class="n">Stock PB (u.)</th><th>Descripción</th><th>P</th><th>L</th><th>C</th><th>E</th><th>Ubicación</th><th class="n">PESO (Gr.)</th><th>Modificado</th>${ed ? "<th></th>" : ""}</tr></thead><tbody>
   ${shown.map(x => `<tr class="${x.pas ? "" : "sdrow"}"><td class="code"><a href="#" data-act="go" data-v="con-code" data-p='${esc(JSON.stringify({code:x.c, from:"pk", kq:S.p.kq || "", f:S.p.f || ""}))}'>${esc(x.c)}</a>${x.n > 1 ? ` <span class="chip neutral" title="Está en ${x.n} ubicaciones">×${x.n}</span>` : ""}</td>
+    <td class="n mono">${(() => { const u = pbUnits(x.c); return u == null ? `<span class="muted">—</span>` : `<b${u <= 0 ? ' style="color:var(--err)"' : ""}>${num(u)}</b>`; })()}</td>
     <td class="desc">${esc(desc(x.c))}</td><td class="mono">${esc(x.pas)}</td><td class="mono">${esc(x.lado)}</td><td class="mono">${esc(x.rack)}</td><td class="mono">${esc(x.est)}</td>
     <td class="mono"><b>${x.pas ? esc(pbTxt(x)) : `<span class="muted">Sin ubicación</span>`}</b></td><td class="n mono">${x.peso ? esc(x.peso) : `<span class="muted">—</span>`}</td>
     <td class="sm">${x.ed ? `${esc(x.ed.por || "")}<br><span class="muted">${fmtT(x.ed.en)}</span>` : `<span class="muted">Planilla</span>`}</td>
