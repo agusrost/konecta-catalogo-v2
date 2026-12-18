@@ -202,6 +202,15 @@ export const AjustesPage = (p: { settings: Record<string, string>; msg?: string;
           <button class="btn" type="submit">Actualizar ahora</button>
         </form>
       </div>
+      {p.lastSync?.status === 'error' && (p.lastSync.error ?? '').startsWith('Cambio masivo') && (
+        <div class="err" style="margin-top:12px">
+          <b>Sincronización frenada por seguridad.</b> {p.lastSync.error}
+          <form method="post" action="/konconfig/sync" style="margin-top:8px">
+            <input type="hidden" name="volver" value="ajustes" /><input type="hidden" name="forzar" value="1" />
+            <button class="btn" type="submit">Aplicar igual (revisé los precios en Zeus)</button>
+          </form>
+        </div>
+      )}
     </div>
     <form method="post" action="/konconfig/ajustes" class="card">
       <h2>Listas de precios por tipo de usuario</h2>

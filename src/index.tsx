@@ -137,8 +137,9 @@ app.get('/konconfig', async (c) => {
 });
 
 app.post('/konconfig/sync', async (c) => {
-  const volver = (await c.req.parseBody()).volver === 'ajustes' ? '/konconfig/ajustes' : '/konconfig';
-  const r = await runSync(c.env, 'manual');
+  const body = await c.req.parseBody();
+  const volver = body.volver === 'ajustes' ? '/konconfig/ajustes' : '/konconfig';
+  const r = await runSync(c.env, 'manual', body.forzar === '1');
   const msg = r.ok
     ? r.firstLoad
       ? `Primera carga completa: ${r.total} productos. Quedan como existentes; los nuevos se detectan desde la próxima sincronización.`
@@ -383,7 +384,9 @@ export default {
       const every = Number((await env.DB.prepare("SELECT value FROM settings WHERE key = 'sync_every_hours'").first<{ value: string }>())?.value ?? 3);
       const last = await env.DB.prepare("SELECT started_at FROM sync_runs WHERE status != 'running' ORDER BY id DESC LIMIT 1").first<{ started_at: string }>();
       const elapsedH = last ? (Date.now() - Date.parse(last.started_at)) / 3600_000 : Infinity;
-      if (elapsedH >= every - 0.1) await runSync(env, 'cron');
+      // Si quedó pedida una corrección (por ejemplo, tras arreglar la lectura de la API), se aplica en la próxima hora
+      const force = (await env.DB.prepare("SELECT value FROM settings WHERE key = 'sync_force_next'").first<{ value: string }>())?.value === '1';
+      if (force || elapsedH >= every - 0.1) await runSync(env, 'cron');
     })());
   },
 };

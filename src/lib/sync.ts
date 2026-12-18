@@ -1,8 +1,9 @@
 import { nowIso, type Bindings } from './types';
 
 // Formato de la API (un producto por "<br>", campos separados por " - "):
-// SKU - Descripción - Grupo - Familia - Marca - L1 ... L10 - campoA - campoB - fotos(coma)
-// La descripción puede contener " - ", por eso se lee desde la derecha.
+// SKU - Descripción - Grupo - Familia - Marca - L1 ... L10 - campos numéricos (2 o 3, cambia) - fotos(coma)
+// La descripción puede contener " - ". No se cuenta desde la derecha (maspedidos ya agregó un campo
+// una vez y corrió todo): se busca el bloque de las 10 listas de precios, que siempre vienen con 2 decimales.
 export type ApiProduct = {
   sku: string; description: string; pieza: string; compatibilidad: string; medida: string;
   grupo: string; familia: string; marca: string;
@@ -17,22 +18,30 @@ const encodeImg = (u: string) => {
   return i < 0 ? u : u.slice(0, i + 1) + encodeURIComponent(decodeURIComponent(u.slice(i + 1)));
 };
 
+const PRICE = /^-?\d+\.\d{2}$/;
+const INT = /^-?\d+$/;
+
 export function parseApi(raw: string): { products: ApiProduct[]; rejected: string[] } {
   const products: ApiProduct[] = [];
   const rejected: string[] = [];
   for (const rec of raw.split('<br>')) {
     if (!rec.trim()) continue;
     const p = rec.split(' - ').map((x) => x.trim());
-    if (p.length < 17) { rejected.push(rec.slice(0, 120)); continue; }
     const url = p[p.length - 1];
-    const fieldB = Number(p[p.length - 2]);
-    const stock = Number(p[p.length - 3]);
-    const prices = p.slice(p.length - 13, p.length - 3).map(Number);
-    if (prices.some(Number.isNaN) || Number.isNaN(stock) || Number.isNaN(fieldB)) { rejected.push(rec.slice(0, 120)); continue; }
-    const marca = p[p.length - 14], familia = p[p.length - 15], grupo = p[p.length - 16];
+    // Bloque de precios: 10 campos seguidos con 2 decimales, seguido solo de números enteros hasta la foto
+    let k = -1;
+    for (let i = p.length - 11; i >= 4; i--) {
+      if (p.slice(i, i + 10).every((x) => PRICE.test(x)) && p.slice(i + 10, p.length - 1).every((x) => INT.test(x))) { k = i; break; }
+    }
+    const tail = k >= 0 ? p.slice(k + 10, p.length - 1) : [];
+    if (k < 0 || tail.length < 1 || !(url.startsWith('http') || url === '')) { rejected.push(rec.slice(0, 120)); continue; }
+    const prices = p.slice(k, k + 10).map(Number);
+    const stock = Number(tail[0]);
+    const fieldB = Number(tail[1] ?? 0);
+    const grupo = p[k - 3], familia = p[k - 2], marca = p[k - 1];
     const sku = p[0];
     // "Mercado Libre Lomas" es un dato interno que Zeus agrega al final de algunas descripciones: no se muestra
-    const description = p.slice(1, p.length - 16).join(' - ').replace(/\s*-\s*Mercado Libre Lomas\s*$/i, '').trim();
+    const description = p.slice(1, k - 3).join(' - ').replace(/\s*-\s*Mercado Libre Lomas\s*$/i, '').trim();
     const [pieza = '', compatibilidad = '', medida = ''] = description.split('|').map((s) => s.trim());
     let images: string[] = [];
     if (url.startsWith('http')) {
@@ -55,7 +64,7 @@ type Existing = {
 const chunk = <T,>(arr: T[], n: number) =>
   Array.from({ length: Math.ceil(arr.length / n) }, (_, i) => arr.slice(i * n, i * n + n));
 
-export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
+export async function runSync(env: Bindings, trigger: 'cron' | 'manual', force = false) {
   const db = env.DB;
   const started = nowIso();
   const run = await db.prepare(
@@ -76,6 +85,28 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
     const existing = new Map(existingRows.map((r) => [r.sku, r]));
     const isFirstLoad = existing.size === 0;
     const now = nowIso();
+
+    // Freno de seguridad: si la API cambia de formato, cambian de golpe los precios o las categorías de
+    // muchísimos productos. En ese caso no se aplica nada (salvo que se fuerce desde el panel o quede
+    // pedido por una corrección), para que nunca se muestren precios equivocados.
+    const forcedSetting = await db.prepare("SELECT value FROM settings WHERE key = 'sync_force_next'").first<{ value: string }>();
+    const forced = force || forcedSetting?.value === '1';
+    let massive = false;
+    if (!isFirstLoad) {
+      let priceMoves = 0, catMoves = 0, compared = 0;
+      for (const p of products) {
+        const old = existing.get(p.sku); if (!old || old.active === 0) continue;
+        compared++;
+        if (old.price_list_1 !== p.price_list_1 || old.price_list_2 !== p.price_list_2) priceMoves++;
+        if (old.grupo !== p.grupo || old.familia !== p.familia) catMoves++;
+      }
+      const ratio = compared ? Math.max(priceMoves, catMoves) / compared : 0;
+      massive = ratio > 0.25;
+      if (massive && !forced) {
+        throw new Error(`Cambio masivo sospechoso: cambiarían ${priceMoves} precios y ${catMoves} categorías de ${compared} productos. `
+          + 'No se aplicó nada. Si es un aumento general real, usá "Aplicar igual" en Ajustes.');
+      }
+    }
 
     const upserts: Record<string, unknown>[] = [];
     const events: { sku: string; kind: string; detail: string; old_p1?: number; new_p1?: number; old_p2?: number; new_p2?: number; old_p4?: number; new_p4?: number }[] = [];
@@ -101,6 +132,7 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
       const restock = (old.stock ?? 0) <= 0 && p.stock > 0;
       const reactivated = old.active === 0;
       if (changed.length || restock || reactivated || p4Fill || old.stock !== p.stock) upserts.push(row);
+      if (massive) continue;   // corrección masiva: se actualizan los datos sin cargar miles de "cambios"
       if (reactivated) events.push({ sku: p.sku, kind: 'reposicion', detail: 'volvió a aparecer en la API' });
       else if (restock) events.push({ sku: p.sku, kind: 'reposicion', detail: 'volvió a tener stock' });
       if (changed.length) {
@@ -149,7 +181,8 @@ export async function runSync(env: Bindings, trigger: 'cron' | 'manual') {
       UPDATE sync_runs SET finished_at = ?, status = 'ok', total = ?, nuevos = ?, reposiciones = ?,
         actualizaciones = ?, bajas = ?, error = ? WHERE id = ?`
     ).bind(nowIso(), products.length, count('nuevo'), count('reposicion'), count('actualizacion'),
-      count('baja'), rejected.length ? `${rejected.length} registros ilegibles` : null, syncId));
+      count('baja'), [rejected.length ? `${rejected.length} registros ilegibles` : '', massive ? 'Corrección masiva aplicada (sin registrar cambios uno por uno)' : ''].filter(Boolean).join(' · ') || null, syncId));
+    if (forcedSetting?.value === '1') stmts.push(db.prepare("UPDATE settings SET value = '0' WHERE key = 'sync_force_next'"));
     await db.batch(stmts);
 
     return { ok: true, total: products.length, firstLoad: isFirstLoad, nuevos: count('nuevo'),
