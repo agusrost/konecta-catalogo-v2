@@ -77,3 +77,10 @@ if [ -n "$URL" ]; then
 else
   echo "::warning::Publicado, pero no apareció la dirección workers.dev (puede faltar elegir el subdominio en Workers & Pages)."
 fi
+
+# Diagnóstico de datos (solo lectura)
+q(){ npx wrangler d1 execute DB --remote --json --command "$1" 2>/dev/null | jq -c '.[0].results' | cut -c1-900; }
+echo "::notice title=Últimas sincronizaciones::$(q "SELECT id, started_at, status, trigger, total, actualizaciones, substr(error,1,200) e FROM sync_runs ORDER BY id DESC LIMIT 6")"
+echo "::notice title=Producto 17072::$(q "SELECT sku, price_list_1, price_list_2, price_list_4, grupo, familia, description, updated_at FROM products WHERE sku='17072'")"
+echo "::notice title=Ajustes::$(q "SELECT key, value FROM settings WHERE key IN ('sync_force_next','price_list_client','price_list_distributor','sync_every_hours')")"
+echo "::notice title=Migraciones::$(q "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 3")"
