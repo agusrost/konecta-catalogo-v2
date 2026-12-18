@@ -3,7 +3,7 @@
 // public/adapter.js traduce sus llamadas a esta API.
 
 import { actualizarVentas } from "./ventas.js";
-import { actualizarPB } from "./pbstock.js";
+import { actualizarPB, pbSiCorresponde } from "./pbstock.js";
 import { listaParaProgramas, sincronizar, traerDePlanilla, config as planillaCfg, fecha } from "./planilla.js";
 
 const COOKIE = "sk_sess";
@@ -199,8 +199,7 @@ ${aviso ? `<p style="background:#fff7d6;padding:10px;border-radius:8px">${aviso}
 export default {
   async scheduled(event, env, ctx) {
     if (event.cron === "43 12-20 * * 1") ctx.waitUntil(actualizarVentas(env));   // lunes desde las 09:43: ranking de ventas
-    else if (event.cron === "30 10,13,16,19 * * 1-5") ctx.waitUntil(actualizarPB(env));   // lun a vie 07:30, 10:30, 13:30 y 16:30: stock de Planta Baja
-    else ctx.waitUntil(sincronizar(env, "revisión automática"));
+    else ctx.waitUntil(Promise.all([sincronizar(env, "revisión automática"), pbSiCorresponde(env)]));   // cada 5': planilla pendiente y stock de Planta Baja si ya tocaba
   },
   async fetch(req, env, ctx) {
     const url = new URL(req.url); const p = url.pathname;

@@ -18,9 +18,10 @@
     }
   ],
   // Cada 5 minutos reintenta copiar a la planilla lo pendiente; los lunes (09:43 a 17:43) renueva el ranking de ventas;
-  // de lunes a viernes 07:30, 10:30, 13:30 y 16:30 (hora argentina) trae el stock de Planta Baja de maspedidos.
+  // la revisión de cada 5 minutos también trae el stock de Planta Baja de maspedidos cuando ya pasó un horario
+  // (lunes a viernes 07:30, 10:30, 13:30 y 16:30, hora argentina) y todavía no se leyó; si falla, reintenta.
   // Cada 5 minutos reintenta copiar a la planilla lo que haya quedado pendiente.
-  "triggers": { "crons": ["*/5 * * * *", "43 12-20 * * 1", "30 10,13,16,19 * * 1-5"] },
+  "triggers": { "crons": ["*/5 * * * *", "43 12-20 * * 1"] },
   "vars": {
     // Planilla donde se copian las ubicaciones de picking (hoja "Ubicaciones") y si la copia está encendida.
     "PLANILLA_ID": "1yZkn-UfRJIDRfQbYtmS23Cs7ZqOIG8KBL5mJSRZTKkc",

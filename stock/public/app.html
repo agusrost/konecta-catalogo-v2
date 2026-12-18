@@ -431,7 +431,8 @@ function capLine(c, l){
 }
 
 /* ================= Planta Baja (picking): stock en vivo (maspedidos) + capacidad en unidades ================= */
-let PBST = null;          /* config/pbstock: {en, n, items:{CÓDIGO: unidades}} — lo trae la página de maspedidos */
+let PBST = null, PBEST = null;   /* PBEST: config/pbstock_estado, último intento de lectura */
+let _pbst_unused;          /* config/pbstock: {en, n, items:{CÓDIGO: unidades}} — lo trae la página de maspedidos */
 let CAPPB = new Map();    /* colección capPB: capacidad del lugar de picking, en unidades, por código */
 const pbUnits = c => { if(!PBST || !PBST.items) return null; const v = PBST.items[pkKey(c)]; return v == null ? null : +v; };
 const capPBOf = c => { const e = CAPPB.get(pkKey(c)); return e && e.cap != null ? e : null; };
@@ -457,7 +458,9 @@ function pbCapHTML(c){
 }
 function pbInfoHTML(){
   const s = PBST && PBST.en ? `Stock de maspedidos actualizado: <b>${fmtT(PBST.en)}</b>` : "Todavía no se trajo el stock de maspedidos";
-  return `<p class="hint">${s}. Se actualiza solo de lunes a viernes a las 07:30, 10:30, 13:30 y 16:30. <a href="#" data-act="pbStockNow">Actualizar ahora</a></p>`;
+  const fallo = PBEST && PBEST.ok === false && PBEST.en > ((PBST && PBST.en) || 0)
+    ? `<p class="hint"><span class="chip warn">No se pudo leer maspedidos (${fmtT(PBST ? PBEST.en : PBEST.en)})</span> ${esc(PBEST.error || "")}. Se reintenta solo cada 10 minutos.</p>` : "";
+  return `<p class="hint">${s}. Se actualiza solo de lunes a viernes a las 07:30, 10:30, 13:30 y 16:30 (si falla, reintenta cada 10 minutos). <a href="#" data-act="pbStockNow">Actualizar ahora</a></p>` + fallo;
 }
 /* cajas cerradas libres del código en los otros depósitos (la más grande primero) */
 function pbBoxSrc(c){
@@ -3862,6 +3865,7 @@ if(!S.user) pickUser();
   db.doc("config/refresco").onSnapshot(snap => { REFR = snap.exists ? snap.data() : null; if(S.view === "pk") render(); }, () => {});
   db.doc("config/sync").onSnapshot(snap => { SYNC = snap.exists ? snap.data() : null; if(S.view === "pk") render(); }, () => {});
   db.doc("config/pbstock").onSnapshot(snap => { PBST = snap.exists ? snap.data() : null; refresh(); }, () => {});
+  db.doc("config/pbstock_estado").onSnapshot(snap => { PBEST = snap.exists ? snap.data() : null; refresh(); }, () => {});
   db.collection("capPB").onSnapshot(snap => { CAPPB = new Map(snap.docs.map(d => d.data() || {}).filter(x => x.c && x.cap != null).map(x => [pkKey(x.c), x])); refresh(); }, () => {});
   db.doc("config/prioridades").onSnapshot(snap => {
     S.cfg = snap.exists ? snap.data() : null; S.cfgVer++; RANK = {key:""}; S.ld.cfg = true; done();
