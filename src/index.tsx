@@ -44,6 +44,14 @@ app.use('*', secureHeaders({
   },
 }));
 
+// Sincronización disparada al publicar (token aleatorio que se renueva en cada deploy; sin token no hace nada)
+app.post('/interno/sincronizar', async (c) => {
+  const t = c.req.header('x-sync-token') ?? '';
+  if (!c.env.SYNC_TOKEN || t.length < 32 || t !== c.env.SYNC_TOKEN) return c.text('No', 404);
+  const r = await runSync(c.env, 'manual');
+  return c.json(r);
+});
+
 // ---------- Rol del visitante: se decide SIEMPRE en el servidor, nunca por parámetros del navegador ----------
 app.use('*', async (c, next) => {
   c.set('role', 'guest');

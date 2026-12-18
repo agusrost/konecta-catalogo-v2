@@ -78,6 +78,13 @@ else
   echo "::warning::Publicado, pero no apareció la dirección workers.dev (puede faltar elegir el subdominio en Workers & Pages)."
 fi
 
+# Sincronizar en el momento (así los cambios de lectura se ven sin esperar a la próxima hora)
+TOKEN=$(openssl rand -hex 24)
+paso "Clave interna de sincronización" sh -c "printf '%s' '$TOKEN' | npx wrangler secret put SYNC_TOKEN"
+sleep 15
+SYNC=$(curl -s -m 90 -X POST -H "x-sync-token: $TOKEN" https://konecta.com.ar/interno/sincronizar || true)
+echo "::notice title=Sincronización al publicar::$(echo "$SYNC" | cut -c1-400)"
+
 # Diagnóstico de datos (solo lectura)
 q(){ npx wrangler d1 execute DB --remote --json --command "$1" 2>/dev/null | jq -c '.[0].results' | cut -c1-900; }
 echo "::notice title=Últimas sincronizaciones::$(q "SELECT id, started_at, status, trigger, total, actualizaciones, substr(error,1,200) e FROM sync_runs ORDER BY id DESC LIMIT 6")"
