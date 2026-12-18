@@ -1,0 +1,9 @@
+name: Probar maspedidos Stock
+on: workflow_dispatch
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for i in 1 2; do curl -sS -m 90 -o p.out -w "HTTP %{http_code} · %{time_total}s · %{size_download} bytes\n" https://api2.maspedidos.com.ar/Konecta/productos; done
+          python3 -c "import re;t=open('p.out',encoding='utf-8-sig',errors='replace').read();print('registros', len([r for r in re.split(r'<br\s*/?>', t) if r.strip()]))"
