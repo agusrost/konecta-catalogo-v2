@@ -1,4 +1,4 @@
-import { brandInfo, codesForQuery, loadBrands, machineOf, type Brands } from './marcas';
+import { brandInfo, codesForQuery, loadBrands, machineOf, partOfMarca, type Brands } from './marcas';
 import { normSku } from './sync';
 import type { Role } from './types';
 import { listFor, pickPrice } from './prices';
@@ -50,7 +50,8 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
     const n = normSku(q);
     // Cada palabra tiene que aparecer en la descripción, o el texto coincide con el comienzo del SKU
     const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
-    const byBrand = brandMatches.length ? ` OR marca IN (${brandMatches.map(() => '?').join(',')})` : '';
+    // el número de marca es lo que va antes del guion: "03-STIHL" → "03"
+    const byBrand = brandMatches.length ? ` OR TRIM(substr(marca, 1, instr(marca || '-', '-') - 1)) IN (${brandMatches.map(() => '?').join(',')})` : '';
     where.push(`(sku_norm LIKE ? OR (${words.map(() => 'description LIKE ? COLLATE NOCASE').join(' AND ')})${byBrand})`);
     binds.push(`${n}%`, ...words.map((w) => `%${w}%`), ...brandMatches.map((m) => m.code));
     order = 'CASE WHEN sku_norm = ? THEN 0 WHEN sku_norm LIKE ? THEN 1 ELSE 2 END, sku';
@@ -116,7 +117,9 @@ const altOf = (b: Brands, p: { grupo: string; marca: string; description: string
 // Etiqueta de marca para menú, títulos y fichas: con equivalencia activa, "Para máquinas X"
 export const marcaLabel = (b: Brands, m: string) => {
   const name = machineOf(b, m);
-  return name ? `Para máquinas ${name}` : prettyMarca(m);
+  if (!name) return prettyMarca(m);
+  const part = partOfMarca(b, m);
+  return part ? `${part} para máquinas ${name}` : `Para máquinas ${name}`;
 };
 // Marcas: Zeus guarda algunas solo con número (los nombres se quitaron por motivos legales)
 export const prettyMarca = (m: string) => {

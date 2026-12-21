@@ -55,7 +55,7 @@ export async function loadBrands(db: D1Database): Promise<Brands> {
 }
 
 export const machineOf = (b: Brands, marca: string | null | undefined) => { const c = codeOf(marca); return c ? b.machine.get(c.code) ?? null : null; };
-const partOf = (b: Brands, marca: string | null | undefined) => { const c = codeOf(marca); return c ? b.part.get(c.code) ?? null : null; };
+export const partOfMarca = (b: Brands, marca: string | null | undefined) => { const c = codeOf(marca); return c ? b.part.get(c.code) ?? null : null; };
 
 export const componentOf = (b: Brands, description: string | null | undefined) => {
   const m = b.componentRe?.exec(description ?? '');
@@ -71,7 +71,7 @@ export function brandInfo(b: Brands, p: { grupo: string; marca: string; descript
     machine,                                              // nombre de la marca de máquina (si hay equivalencia activa)
     apto: repuesto && machine ? machine : null,           // "Apto para: máquinas X"
     alternativo: !!(repuesto && machine && !component),   // etiqueta "Alternativo" (no en marcas de componentes)
-    partBrand: repuesto && !component ? partOf(b, p.marca) : null,  // "Marca: Konecta / RI" solo con dato seguro
+    partBrand: repuesto && !component ? partOfMarca(b, p.marca) : null,  // "Marca: Konecta / RI" solo con dato seguro
   };
 }
 
