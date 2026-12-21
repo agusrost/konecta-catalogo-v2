@@ -12,8 +12,11 @@ paso() {
 [ -n "${CLOUDFLARE_API_TOKEN:-}" ] || { echo "::error::Falta CLOUDFLARE_API_TOKEN"; exit 1; }
 
 paso "Verificar acceso" npx wrangler whoami
-paso "Copiar la base real (exportar)" npx wrangler d1 export konecta-catalogo --remote --output /tmp/real.sql
 paso "Listar bases" sh -c 'npx wrangler d1 list --json > /tmp/d1.json'
+RID=$(jq -r '.[] | select(.name=="konecta-catalogo") | .uuid' /tmp/d1.json)
+[ -n "$RID" ] || { echo "::error::No se encontró la base real"; exit 1; }
+sed -i "s/REEMPLAZAR_AL_CREAR_LA_BASE_EN_CLOUDFLARE/$RID/" wrangler.jsonc
+paso "Copiar la base real (exportar, solo lectura)" npx wrangler d1 export konecta-catalogo --remote --output /tmp/real.sql
 if jq -e '.[] | select(.name=="konecta-catalogo-prueba")' /tmp/d1.json >/dev/null; then
   paso "Borrar la copia anterior de prueba" npx wrangler d1 delete konecta-catalogo-prueba -y
 fi
