@@ -50,7 +50,7 @@ export async function productDetail(db: D1Database, role: Role, sku: string) {
     sku: p.sku, pieza: p.pieza || p.sku, description: desc,
     images: JSON.parse(p.images || '[]') as string[],
     datos, isNew: !!isNew, available: (p.stock ?? 0) > 0,
-    alt: bi.alternativo, apto: bi.apto, note: bi.alternativo ? FICHA_NOTE : '',
+    alt: bi.alternativo, apto: bi.apto, part: bi.partBrand, note: bi.alternativo ? FICHA_NOTE : '',
     price: pickPrice(list, p), guest: role === 'guest',
     related: rel.results.map((r) => mini(r, list)),
   };

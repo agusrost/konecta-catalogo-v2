@@ -114,7 +114,8 @@ export const ProductCard = (p: { item: CatalogItem; role: Role }) => {
         <span class="card__sku">Código {it.sku}</span>
         <span class="card__name">{it.pieza || it.sku}</span>
         <span class="card__comp">{[it.compatibilidad, it.medida].filter(Boolean).join(' · ')}</span>
-        {it.apto && <span class="card__apto">{it.alt && <span class="tag-alt">Alternativo</span>}<span>Apto para: máquinas {it.apto}</span></span>}
+        {(it.apto || it.part) && <span class="card__apto">{it.alt && <span class="tag-alt">Alternativo</span>}
+          {it.part && <span>Marca: {it.part}</span>}{it.apto && <span class="apto-line">Apto para: máquinas {it.apto}</span>}</span>}
         <div class="card__foot">
           {p.role === 'guest'
             ? <a class="price-login" href="/ingresar">Ingresá para ver precios</a>

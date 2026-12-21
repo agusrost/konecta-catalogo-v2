@@ -7,7 +7,7 @@ import { newArrivalSkus } from './nuevos';
 export type CatalogItem = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
   images: string[]; price: number | null; isNew: boolean; firstSeen: string;
-  alt: boolean; apto: string | null;   // repuesto alternativo / "Apto para: máquinas X" (solo con equivalencia activa)
+  alt: boolean; apto: string | null; part: string | null;   // repuesto alternativo / "Apto para: máquinas X" (solo con equivalencia activa)
 };
 
 type Row = {
@@ -111,7 +111,7 @@ const titleCase = (s: string) => {
 export const prettyGroup = (k: string) => titleCase(k);
 const altOf = (b: Brands, p: { grupo: string; marca: string; description: string }) => {
   const i = brandInfo(b, p);
-  return { alt: i.alternativo, apto: i.apto };
+  return { alt: i.alternativo, apto: i.apto, part: i.partBrand };
 };
 // Etiqueta de marca para menú, títulos y fichas: con equivalencia activa, "Para máquinas X"
 export const marcaLabel = (b: Brands, m: string) => {

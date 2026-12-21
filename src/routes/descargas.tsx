@@ -46,10 +46,10 @@ descargas.get('/catalogo.xlsx', async (c) => {
     ...(withPrice ? [{ header: `Precio ${listName(role)}`, width: 16, type: 'money' as const }] : []),
   ];
   const rows = results.map((p) => {
-    const apto = brandInfo(brands, p).apto;
+    const bi = brandInfo(brands, p);
     return [
       p.sku, cleanDesc(p.description), p.familia ? prettyFamilia(p.familia) : '', pretty(p.grupo ?? ''),
-      '', apto ? `Máquinas ${apto}` : '',
+      bi.partBrand ?? '', bi.apto ? `Máquinas ${bi.apto}` : '',
       ...(withPrice ? [pickPrice(list, p)] : []),
     ];
   });

@@ -32,6 +32,13 @@ URL=$(grep -oE 'https://[a-z0-9.-]+\.workers\.dev' /tmp/paso.log | head -1)
 if [ -n "${ADMIN_PASSWORD_HASH:-}" ]; then
   paso "Contraseña del panel (prueba)" sh -c 'printf "%s" "$ADMIN_PASSWORD_HASH" | npx wrangler secret put ADMIN_PASSWORD_HASH --env prueba'
 fi
+# Trae los datos actuales de Zeus a la copia (sin freno: es una copia de prueba)
+TOKEN=$(openssl rand -hex 24)
+paso "Clave de sincronización (prueba)" sh -c "printf '%s' '$TOKEN' | npx wrangler secret put SYNC_TOKEN --env prueba"
+sleep 15
+npx wrangler d1 execute konecta-catalogo-prueba --remote --env prueba --command "INSERT INTO settings (key, value) VALUES ('sync_force_next','1') ON CONFLICT(key) DO UPDATE SET value='1'" >/dev/null 2>&1
+SYNC=$(curl -s -m 90 -X POST -H "x-sync-token: $TOKEN" "$URL/interno/sincronizar" || true)
+echo "::notice title=Sincronización de la prueba::$(echo "$SYNC" | cut -c1-300)"
 q(){ npx wrangler d1 execute konecta-catalogo-prueba --remote --env prueba --json --command "$1" 2>/dev/null | jq -c '.[0].results' | cut -c1-600; }
-echo "::notice title=Base de prueba::$(q "SELECT COUNT(*) productos, SUM(active) activos FROM products") $(q "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1")"
+echo "::notice title=Base de prueba::$(q "SELECT COUNT(*) productos, SUM(active) activos FROM products") $(q "SELECT name FROM d1_migrations ORDER BY id DESC LIMIT 1") $(q "SELECT marca, COUNT(*) n FROM products GROUP BY marca")"
 echo "::notice title=Dirección de prueba::$URL"

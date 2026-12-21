@@ -60,10 +60,11 @@
     if (d.isNew) meta.append(el('span', 'pd__new', 'Nuevo'));
     meta.append(avail(d.available));
     head.append(meta, el('h2', 'pd__title', d.pieza));
-    if (d.apto) {
+    if (d.apto || d.part) {
       const a = el('div', 'pd__alt');
       if (d.alt) a.append(el('span', 'tag-alt', 'Alternativo'));
-      a.append(el('span', null, `Apto para: máquinas ${d.apto}`));
+      if (d.part) a.append(el('span', null, `Marca: ${d.part}`));
+      if (d.apto) a.append(el('span', null, `Apto para: máquinas ${d.apto}`));
       head.append(a);
     }
     if (d.guest) { const a = el('a', 'pd__login', 'Ingresá para ver precios'); a.href = '/ingresar'; head.append(a); }
