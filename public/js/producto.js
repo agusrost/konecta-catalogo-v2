@@ -66,7 +66,11 @@
 
     frag.append(el('h3', 'pd__h', 'Datos del producto'));
     const dl = el('dl', 'pd__data');
-    d.datos.forEach(([k, v]) => { const row = el('div'); row.append(el('dt', null, k), el('dd', null, v)); dl.append(row); });
+    d.datos.forEach(([k, v]) => {
+      const row = el('div', k ? null : 'pd__free');
+      if (k) row.append(el('dt', null, k));
+      row.append(el('dd', null, v)); dl.append(row);
+    });
     frag.append(dl);
     if (d.description) { frag.append(el('h3', 'pd__h', 'Descripción completa')); frag.append(el('p', 'pd__desc', d.description)); }
 

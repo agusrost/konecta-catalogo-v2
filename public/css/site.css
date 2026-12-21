@@ -415,6 +415,7 @@ html{scroll-behavior:smooth}
 .pd__h{font-size:15px;margin:28px 0 8px}
 .pd__data{margin:0;border-top:1px solid var(--line)}
 .pd__data div{display:grid;grid-template-columns:140px 1fr;gap:12px;padding:11px 0;border-bottom:1px solid var(--line);font-size:14px}
+.pd__data div.pd__free{grid-template-columns:1fr}
 .pd__data dt{color:var(--muted)}.pd__data dd{margin:0;font-weight:500}
 .pd__desc{font-size:14px;line-height:1.55;margin:0;color:var(--ink);word-break:break-word}
 .pd__rel{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}

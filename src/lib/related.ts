@@ -35,9 +35,10 @@ export async function productDetail(db: D1Database, role: Role, sku: string) {
     ['Código', p.sku],
     ['Grupo', p.grupo ? prettyGroup(p.grupo) : ''],
     ['Familia', p.familia ? prettyFamilia(p.familia) : ''],
-    ['Marca', p.marca ? prettyMarca(p.marca) : ''],
-    ['Compatibilidad', p.compatibilidad],
-    ['Medida', p.medida],
+    // Estos campos a veces llevan información adicional: se muestran sin título
+    ['', p.marca ? prettyMarca(p.marca) : ''],
+    ['', p.compatibilidad],
+    ['', p.medida],
   ].filter(([, v]) => v);
   // La descripción completa solo se muestra si agrega algo a lo que ya está en los datos
   const plain = (t: string) => t.replace(/[|\s]+/g, ' ').trim().toLowerCase();
