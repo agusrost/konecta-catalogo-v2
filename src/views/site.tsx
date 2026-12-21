@@ -91,6 +91,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
         </div>
       </footer>
       <script src="/js/site.js" defer></script>
+      <script src="/js/producto.js" defer></script>
       <script src="/js/pwd.js" defer></script>
       {(p.scripts ?? []).map((s) => <script src={s} defer></script>)}
     </body>
@@ -100,7 +101,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
 export const ProductCard = (p: { item: CatalogItem; role: Role }) => {
   const it = p.item;
   return (
-    <article class="card">
+    <article class="card card--open" data-sku={it.sku} tabindex={0} role="button" aria-haspopup="dialog" aria-label={`Ver detalle de ${it.pieza || it.sku}, código ${it.sku}`}>
       <div class="card__img">
         {it.images[0]
           ? <img src={it.images[0]} alt={`${it.pieza} ${it.compatibilidad}`} loading="lazy" />

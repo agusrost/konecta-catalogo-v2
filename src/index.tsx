@@ -1,3 +1,4 @@
+import { productoApi, relacionadosAdmin } from './routes/relacionados';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
@@ -226,6 +227,8 @@ app.route('/registro', registro);
 app.route('/konconfig/novedades', novedadesAdmin);
 app.route('/konconfig/equipo', equipoAdmin);
 app.route('/konconfig/mas-vendidos', masVendidosAdmin);
+app.route('/konconfig/relacionados', relacionadosAdmin);
+app.route('/api/producto', productoApi);
 app.route('/konconfig/barra', barraAdmin);
 app.route('/konconfig/avisos', avisosAdmin);
 app.route('/avisos', avisosPublic);
