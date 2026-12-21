@@ -1,5 +1,6 @@
 import { listFor, pickPrice } from './prices';
-import { prettyFamilia, prettyGroup, prettyMarca } from './catalog';
+import { marcaLabel, prettyFamilia, prettyGroup, prettyMarca } from './catalog';
+import { FICHA_NOTE, brandInfo, loadBrands } from './marcas';
 import { normSku } from './sync';
 import type { Role } from './types';
 
@@ -25,7 +26,8 @@ const mini = (p: Row, list: ReturnType<typeof listFor>) => ({
 export async function productDetail(db: D1Database, role: Role, sku: string) {
   const p = await db.prepare('SELECT * FROM products WHERE sku = ? AND active = 1').bind(sku).first<Row>();
   if (!p) return null;
-  const list = await priceList(db, role);
+  const [list, brands] = await Promise.all([priceList(db, role), loadBrands(db)]);
+  const bi = brandInfo(brands, p);
   const [rel, isNew] = await Promise.all([
     db.prepare(`SELECT p.* FROM product_related r JOIN products p ON p.sku = r.related_sku
                 WHERE r.sku = ? AND p.active = 1 ORDER BY r.position, r.created_at LIMIT ?`).bind(sku, MAX_RELATED).all<Row>(),
@@ -36,7 +38,8 @@ export async function productDetail(db: D1Database, role: Role, sku: string) {
     ['Grupo', p.grupo ? prettyGroup(p.grupo) : ''],
     ['Familia', p.familia ? prettyFamilia(p.familia) : ''],
     // Estos campos a veces llevan información adicional: se muestran sin título
-    ['', p.marca ? prettyMarca(p.marca) : ''],
+    // Con "Apto para" arriba no se repite la marca de máquina
+    ['', p.marca && !bi.apto ? marcaLabel(brands, p.marca) : ''],
     ['', p.compatibilidad],
     ['', p.medida],
   ].filter(([, v]) => v);
@@ -47,6 +50,7 @@ export async function productDetail(db: D1Database, role: Role, sku: string) {
     sku: p.sku, pieza: p.pieza || p.sku, description: desc,
     images: JSON.parse(p.images || '[]') as string[],
     datos, isNew: !!isNew, available: (p.stock ?? 0) > 0,
+    alt: bi.alternativo, apto: bi.apto, note: bi.alternativo ? FICHA_NOTE : '',
     price: pickPrice(list, p), guest: role === 'guest',
     related: rel.results.map((r) => mini(r, list)),
   };

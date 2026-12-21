@@ -60,8 +60,15 @@
     if (d.isNew) meta.append(el('span', 'pd__new', 'Nuevo'));
     meta.append(avail(d.available));
     head.append(meta, el('h2', 'pd__title', d.pieza));
+    if (d.apto) {
+      const a = el('div', 'pd__alt');
+      if (d.alt) a.append(el('span', 'tag-alt', 'Alternativo'));
+      a.append(el('span', null, `Apto para: máquinas ${d.apto}`));
+      head.append(a);
+    }
     if (d.guest) { const a = el('a', 'pd__login', 'Ingresá para ver precios'); a.href = '/ingresar'; head.append(a); }
     else head.append(el('div', 'pd__price', d.price ? money(d.price) : 'Consultar'));
+    if (d.note) head.append(el('p', 'pd__note', d.note));
     frag.append(head);
 
     frag.append(el('h3', 'pd__h', 'Datos del producto'));

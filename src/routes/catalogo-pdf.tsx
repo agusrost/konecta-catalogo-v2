@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import { listFor, listName as listNameOf, pickPrice } from '../lib/prices';
 import { groupKey, groupRaw, indexTree, prettyFamilia, prettyGroup, prettyMarca } from '../lib/catalog';
 import type { Env, Role } from '../lib/types';
+import { LEGAL_NOTICE, brandInfo, loadBrands } from '../lib/marcas';
 
 export const catalogoPdf = new Hono<Env>();
 
@@ -49,6 +50,10 @@ html,body{margin:0;background:#E5E5EA;font-family:-apple-system,BlinkMacSystemFo
 .card .nm{font-size:7.6pt;font-weight:700;line-height:1.2;height:2.4em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .card .cp{font-size:6.4pt;color:#6E6E73;line-height:1.2;height:2.4em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .card .pr{margin-top:auto;font-size:9pt;font-weight:800}
+.card .ap{font-size:6pt;line-height:1.2;color:#1D1D1F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.card .ap b{font-weight:700;border:.25mm solid #C7C7CC;border-radius:2mm;padding:0 1mm;margin-right:.8mm}
+.legal{font-size:8pt;color:#6E6E73;line-height:1.45;max-width:150mm;margin:10mm auto 0}
+.idx .legal{margin:6mm 0 0;max-width:none}
 .cover{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 20mm}
 .cover img.logo{height:20mm;margin-bottom:12mm}
 .cover h1{font-size:30pt;margin:0 0 4mm;letter-spacing:-.02em}
@@ -72,6 +77,7 @@ catalogoPdf.get('/', async (c) => {
   const grupoSel = c.req.query('grupo') || '';
   const familiaSel = c.req.query('familia') || '';
 
+  const brands = await loadBrands(db);
   const settings = Object.fromEntries((await db.prepare('SELECT key, value FROM settings').all<{ key: string; value: string }>()).results.map((r) => [r.key, r.value]));
   const list = listFor(role, settings);
   const listName = listNameOf(role);
@@ -116,7 +122,7 @@ catalogoPdf.get('/', async (c) => {
   out.push(`<section class="page cover">${wm}<img class="logo" src="/img/konecta-oscuro.png" alt="Konecta Repuestos">
     <h1>${withPrice ? `Lista de precios ${listName}` : 'Catálogo de productos'}</h1><p>${esc(scope)}</p><div class="line"></div>
     <p class="meta">${results.length.toLocaleString('es-AR')} productos · ${totalPages} páginas</p><p class="meta">Precios al ${today()}</p>
-    <p style="margin-top:10mm;font-size:9pt">Más que repuestos, soluciones.</p>${foot(1)}</section>`);
+    <p style="margin-top:10mm;font-size:9pt">Más que repuestos, soluciones.</p><p class="legal">${esc(LEGAL_NOTICE)}</p>${foot(1)}</section>`);
   // Índice
   const idxEntries: string[] = [];
   let lastG = '';
@@ -133,7 +139,7 @@ catalogoPdf.get('/', async (c) => {
       const e = idxEntries.shift()!; lines += isHead ? 2 : 1; chunk.push(e);
     }
     out.push(`<section class="page idx">${wm}<div class="ph"><img src="/img/konecta-oscuro.png" alt="Konecta"><div class="path"><b>Índice</b></div></div>
-      ${p === 0 ? '<h2>Índice</h2>' : ''}${chunk.join('')}${foot(2 + p)}</section>`);
+      ${p === 0 ? '<h2>Índice</h2>' : ''}${chunk.join('')}${p === indexPages - 1 ? `<p class="legal">${esc(LEGAL_NOTICE)}</p>` : ''}${foot(2 + p)}</section>`);
   }
   // Secciones
   for (const s of sections) {
@@ -143,9 +149,11 @@ catalogoPdf.get('/', async (c) => {
         const img = (JSON.parse(r.images || '[]') as string[])[0];
         const [pieza = r.sku, ...rest] = cleanDesc(r.description);
         const price = withPrice ? pickPrice(list, r) : null;
+        const bi = brandInfo(brands, r);
+        const ap = bi.apto ? `<span class="ap">${bi.alternativo ? '<b>Alternativo</b>' : ''}Apto p/ máquinas ${esc(bi.apto)}</span>` : '';
         return `<div class="card"><div class="img">${img ? `<img src="${esc(img)}" alt="" loading="eager" decoding="async">` : '<span>Sin foto</span>'}</div>
           <div class="tx"><span class="sku">${esc(r.sku)}</span><span class="nm">${esc(pieza)}</span>
-          <span class="cp">${esc(rest.join(' · '))}</span>${price ? `<span class="pr">${money(price)}</span>` : ''}</div></div>`;
+          <span class="cp">${esc(rest.join(' · '))}</span>${ap}${price ? `<span class="pr">${money(price)}</span>` : ''}</div></div>`;
       }).join('');
       const n = s.firstPage + p;
       out.push(`<section class="page"${p === 0 ? ` id="${s.id}"` : ''}>${wm}

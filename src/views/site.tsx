@@ -3,6 +3,7 @@ import type { Child } from 'hono/jsx';
 import type { CatalogItem, CatalogSection } from '../lib/catalog';
 import { prettyFamilia, prettyGroup, prettyMarca, type IndexNode } from '../lib/catalog';
 import type { Role } from '../lib/types';
+import { LEGAL_NOTICE, TOPBAR_LINE, sectionNotice } from '../lib/marcas';
 
 const money = (n: number) => n.toLocaleString('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 });
 
@@ -27,20 +28,20 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
     </head>
     <body>
       <div class="topbar">
-      {p.notices.length > 0 && (
+      {(() => { const notices = [...p.notices, { text: TOPBAR_LINE, link: null }]; return (
         // Barra de avisos que se desplaza de derecha a izquierda; el texto se repite para que nunca quede vacía
         <div class="notice" role="region" aria-label="Avisos">
           <div class="notice__track">
             {[0, 1].map((copy) => (
               <div class="notice__group" aria-hidden={copy ? 'true' : undefined}>
-                {p.notices.flatMap((n) => n.text.split(/\s+-\s+/).filter(Boolean).map((seg) => (
+                {notices.flatMap((n) => n.text.split(/\s+-\s+/).filter(Boolean).map((seg) => (
                   <span class="notice__seg">{n.link ? <a href={n.link} tabindex={copy ? -1 : undefined}>{seg}</a> : seg}</span>
                 )))}
               </div>
             ))}
           </div>
         </div>
-      )}
+      ); })()}
       <header class="header">
         <div class="wrap">
           <a class="header__logo" href="/"><img src="/img/konecta-oscuro.png" alt="Konecta Repuestos" width="175" height="28" /></a>
@@ -88,6 +89,7 @@ export const SitePage = (p: { title: string; description?: string; role: Role; n
         <div class="wrap">
           <span>Konecta Repuestos · Más que repuestos, soluciones</span>
           <span>Ventas <a href="https://wa.me/5491130895601">+54 9 11 3089-5601</a> · Administración <a href="https://wa.me/5491155039409">+54 9 11 5503-9409</a></span>
+          <p class="footer__legal">{LEGAL_NOTICE}</p>
         </div>
       </footer>
       <script src="/js/site.js" defer></script>
@@ -112,6 +114,7 @@ export const ProductCard = (p: { item: CatalogItem; role: Role }) => {
         <span class="card__sku">Código {it.sku}</span>
         <span class="card__name">{it.pieza || it.sku}</span>
         <span class="card__comp">{[it.compatibilidad, it.medida].filter(Boolean).join(' · ')}</span>
+        {it.apto && <span class="card__apto">{it.alt && <span class="tag-alt">Alternativo</span>}<span>Apto para: máquinas {it.apto}</span></span>}
         <div class="card__foot">
           {p.role === 'guest'
             ? <a class="price-login" href="/ingresar">Ingresá para ver precios</a>
@@ -224,6 +227,7 @@ export const CatalogHome = (p: { role: Role; sections: CatalogSection[]; total: 
                     {f.marcas.map((m) => (
                       <div class="sec__m" id={m.anchor} data-sec={m.anchor}>
                         {f.marcas.length > 1 && <h4 class="sec__mh">{m.label || 'Otras marcas'}</h4>}
+                        {m.machine && <p class="brand-note">{sectionNotice(m.machine)}</p>}
                         <div class="grid grid--4">{m.items.map((it) => <ProductCard item={it} role={p.role} />)}</div>
                       </div>
                     ))}
@@ -250,8 +254,10 @@ export const FlyerPopup = (p: { flyers: FlyerItem[] }) => (
   </div>
 );
 
-export const SearchView = (p: { role: Role; q: string; familia?: string; grupo?: string; marca?: string; tree: IndexNode[]; nuevos: boolean; codigos?: string[]; total: number; page: number; limit: number; items: CatalogItem[] }) => {
-  const crumbs = [p.grupo && prettyGroup(p.grupo), p.familia && prettyFamilia(p.familia), p.marca && prettyMarca(p.marca)].filter(Boolean) as string[];
+export const SearchView = (p: { brandNotes?: string[]; role: Role; q: string; familia?: string; grupo?: string; marca?: string; tree: IndexNode[]; nuevos: boolean; codigos?: string[]; total: number; page: number; limit: number; items: CatalogItem[] }) => {
+  const selMarca = p.marca ? p.tree.find((g) => g.key === p.grupo)?.familias.find((f) => f.key === p.familia)?.marcas.find((m) => m.key === p.marca) : undefined;
+  const crumbs = [p.grupo && prettyGroup(p.grupo), p.familia && prettyFamilia(p.familia), p.marca && (selMarca?.label ?? prettyMarca(p.marca))].filter(Boolean) as string[];
+  const notes = [...new Set([...(selMarca?.machine ? [selMarca.machine] : []), ...(p.brandNotes ?? [])])];
   const title = p.codigos?.length ? 'Productos del flyer' : p.nuevos ? 'Nuevos ingresos' : crumbs.length ? crumbs[crumbs.length - 1] : p.q ? `Resultados para "${p.q}"` : 'Catálogo';
   const pdfQs = new URLSearchParams();
   if (p.grupo) pdfQs.set('grupo', p.grupo);
@@ -283,6 +289,7 @@ export const SearchView = (p: { role: Role; q: string; familia?: string; grupo?:
           <div class="catalog__main">
             {crumbs.length > 1 && <p class="crumbs">{crumbs.join(' › ')}</p>}
             <div class="section__head"><h2 class="fit" data-min="18">{title}</h2><span class="card__sku">{p.total.toLocaleString('es-AR')} productos</span></div>
+            {notes.map((n) => <p class="brand-note">{sectionNotice(n)}</p>)}
             {p.nuevos && <p class="muted-line">Códigos que ingresaron en los últimos dos meses, del más reciente al más viejo. Se actualiza todos los lunes.</p>}
             {(p.grupo || p.familia) && <p class="dl-row"><a href={`/catalogo/pdf?${pdfQs}`}>Descargar esta sección en PDF ↓</a></p>}
             {p.items.length

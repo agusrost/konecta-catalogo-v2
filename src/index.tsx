@@ -1,3 +1,4 @@
+import { marcasAdmin } from './routes/marcas';
 import { productoApi, relacionadosAdmin } from './routes/relacionados';
 import { Hono } from 'hono';
 import type { Context } from 'hono';
@@ -228,6 +229,7 @@ app.route('/konconfig/novedades', novedadesAdmin);
 app.route('/konconfig/equipo', equipoAdmin);
 app.route('/konconfig/mas-vendidos', masVendidosAdmin);
 app.route('/konconfig/relacionados', relacionadosAdmin);
+app.route('/konconfig/marcas', marcasAdmin);
 app.route('/api/producto', productoApi);
 app.route('/konconfig/barra', barraAdmin);
 app.route('/konconfig/avisos', avisosAdmin);
@@ -377,7 +379,7 @@ app.get('/buscar', async (c) => {
   c.header('Cache-Control', 'private, no-cache');
   return c.html(
     <SitePage title={`${q || 'Catálogo'} · Konecta Repuestos`} role={role} notices={avisos} scripts={['/js/home.js']}>
-      <SearchView role={role} q={q} familia={familia} grupo={grupo} marca={marca} tree={tree} nuevos={nuevos} codigos={codigos} {...r} />
+      <SearchView role={role} q={q} familia={familia} grupo={grupo} marca={marca} tree={tree} nuevos={nuevos} codigos={codigos} {...r} brandNotes={r.brandMatches} />
     </SitePage>
   );
 });

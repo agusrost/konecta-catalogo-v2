@@ -433,3 +433,11 @@ html{scroll-behavior:smooth}
   .pd__data div{grid-template-columns:110px 1fr}
   .pd__title{font-size:20px}.pd__price{font-size:22px}
 }
+
+/* Repuestos alternativos: marca de máquina solo como referencia de compatibilidad */
+.card__apto{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:12px;color:var(--ink);margin-top:4px}
+.tag-alt{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.02em;padding:1px 8px;border-radius:var(--pill);border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.brand-note{margin:0 0 14px;padding:10px 14px;border-radius:12px;background:var(--surface);font-size:13px;color:var(--ink);line-height:1.45}
+.footer__legal{flex-basis:100%;margin:10px 0 0;font-size:12px;color:var(--muted);line-height:1.5;max-width:900px}
+.pd__alt{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:2px 0 8px;font-size:14px}
+.pd__note{margin:10px 0 0;font-size:13px;color:var(--muted);line-height:1.45;padding:10px 12px;background:var(--surface);border-radius:12px}

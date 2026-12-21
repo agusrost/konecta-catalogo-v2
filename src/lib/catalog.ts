@@ -1,3 +1,4 @@
+import { brandInfo, codesForQuery, loadBrands, machineOf, type Brands } from './marcas';
 import { normSku } from './sync';
 import type { Role } from './types';
 import { listFor, pickPrice } from './prices';
@@ -6,11 +7,13 @@ import { newArrivalSkus } from './nuevos';
 export type CatalogItem = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
   images: string[]; price: number | null; isNew: boolean; firstSeen: string;
+  alt: boolean; apto: string | null;   // repuesto alternativo / "Apto para: máquinas X" (solo con equivalencia activa)
 };
 
 type Row = {
   sku: string; pieza: string; compatibilidad: string; medida: string; grupo: string; familia: string; marca: string;
   price_list_1: number; price_list_2: number; price_list_4: number | null; images: string; first_seen_at: string; is_baseline: number;
+  description: string;
 };
 
 async function settings(db: D1Database) {
@@ -20,7 +23,7 @@ async function settings(db: D1Database) {
 
 // Única función que decide qué precio sale del servidor: el invitado nunca recibe uno
 export async function searchProducts(db: D1Database, role: Role, opts: { q?: string; familia?: string; grupo?: string; marca?: string; page?: number; limit?: number; onlyNew?: boolean; codigos?: string[]; bestSellers?: boolean }) {
-  const s = await settings(db);
+  const [s, brands] = await Promise.all([settings(db), loadBrands(db)]);
   const limit = Math.min(60, Math.max(1, opts.limit ?? 24));
   const page = Math.max(1, opts.page ?? 1);
   const nuevos = await newArrivalSkus(db);
@@ -41,12 +44,15 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
   // Más vendidos: el top del mes, en orden de ranking
   if (opts.bestSellers) { where.push('sku IN (SELECT sku FROM best_sellers)'); order = '(SELECT rank FROM best_sellers b WHERE b.sku = products.sku), sku'; }
   const q = (opts.q ?? '').trim();
+  // Buscar el nombre de una marca de máquina ("stihl") trae los productos de esa equivalencia activa
+  const brandMatches = q ? codesForQuery(brands, q) : [];
   if (q) {
     const n = normSku(q);
     // Cada palabra tiene que aparecer en la descripción, o el texto coincide con el comienzo del SKU
     const words = q.split(/\s+/).filter(Boolean).slice(0, 6);
-    where.push(`(sku_norm LIKE ? OR (${words.map(() => 'description LIKE ? COLLATE NOCASE').join(' AND ')}))`);
-    binds.push(`${n}%`, ...words.map((w) => `%${w}%`));
+    const byBrand = brandMatches.length ? ` OR marca IN (${brandMatches.map(() => '?').join(',')})` : '';
+    where.push(`(sku_norm LIKE ? OR (${words.map(() => 'description LIKE ? COLLATE NOCASE').join(' AND ')})${byBrand})`);
+    binds.push(`${n}%`, ...words.map((w) => `%${w}%`), ...brandMatches.map((m) => m.code));
     order = 'CASE WHEN sku_norm = ? THEN 0 WHEN sku_norm LIKE ? THEN 1 ELSE 2 END, sku';
     orderBinds.push(n, `${n}%`);
   }
@@ -63,8 +69,9 @@ export async function searchProducts(db: D1Database, role: Role, opts: { q?: str
     price: pickPrice(list, p),
     isNew: nuevos.has(p.sku),
     firstSeen: p.first_seen_at,
+    ...altOf(brands, p),
   }));
-  return { total: total?.n ?? 0, page, limit, items };
+  return { total: total?.n ?? 0, page, limit, items, brandMatches: brandMatches.map((m) => m.name) };
 }
 
 export async function familias(db: D1Database) {
@@ -102,6 +109,15 @@ const titleCase = (s: string) => {
   return t.charAt(0).toUpperCase() + t.slice(1);
 };
 export const prettyGroup = (k: string) => titleCase(k);
+const altOf = (b: Brands, p: { grupo: string; marca: string; description: string }) => {
+  const i = brandInfo(b, p);
+  return { alt: i.alternativo, apto: i.apto };
+};
+// Etiqueta de marca para menú, títulos y fichas: con equivalencia activa, "Para máquinas X"
+export const marcaLabel = (b: Brands, m: string) => {
+  const name = machineOf(b, m);
+  return name ? `Para máquinas ${name}` : prettyMarca(m);
+};
 // Marcas: Zeus guarda algunas solo con número (los nombres se quitaron por motivos legales)
 export const prettyMarca = (m: string) => {
   if (/^\d+$/.test(m.trim())) return `Marca ${m.trim()}`;
@@ -109,12 +125,12 @@ export const prettyMarca = (m: string) => {
   return words.map((w) => (w === 'ri' || w === 'jmp' ? w.toUpperCase() : w === 'maquinas' ? 'Máquinas' : w.charAt(0).toUpperCase() + w.slice(1))).join(' ');
 };
 
-export type IndexNode = { key: string; label: string; count: number; familias: { key: string; label: string; count: number; marcas: { key: string; label: string; count: number }[] }[] };
+export type IndexNode = { key: string; label: string; count: number; familias: { key: string; label: string; count: number; marcas: { key: string; label: string; machine: string | null; count: number }[] }[] };
 
 export async function indexTree(db: D1Database): Promise<IndexNode[]> {
-  const { results } = await db.prepare(
+  const [{ results }, brands] = await Promise.all([db.prepare(
     "SELECT grupo, familia, marca, COUNT(*) AS n FROM products WHERE active = 1 GROUP BY grupo, familia, marca"
-  ).all<{ grupo: string; familia: string; marca: string; n: number }>();
+  ).all<{ grupo: string; familia: string; marca: string; n: number }>(), loadBrands(db)]);
   const groups = new Map<string, Map<string, Map<string, number>>>();
   for (const r of results) {
     if (HIDDEN_GROUPS.includes(r.grupo ?? '')) continue;
@@ -130,7 +146,7 @@ export async function indexTree(db: D1Database): Promise<IndexNode[]> {
     const fams = groups.get(g)!;
     const familias = [...fams.keys()].sort(byCode).map((f) => {
       const ms = fams.get(f)!;
-      const marcas = [...ms.keys()].filter(Boolean).sort(byCode).map((m) => ({ key: m, label: prettyMarca(m), count: ms.get(m)! }));
+      const marcas = [...ms.keys()].filter(Boolean).sort(byCode).map((m) => ({ key: m, label: marcaLabel(brands, m), machine: machineOf(brands, m), count: ms.get(m)! }));
       return { key: f, label: prettyFamilia(f), count: [...ms.values()].reduce((a, b) => a + b, 0), marcas };
     });
     return { key: g, label: prettyGroup(g), count: familias.reduce((a, f) => a + f.count, 0), familias };
@@ -140,18 +156,19 @@ export async function indexTree(db: D1Database): Promise<IndexNode[]> {
 // ---------- Catálogo completo para la portada, en el orden del índice ----------
 export type CatalogSection = {
   key: string; label: string; anchor: string;
-  familias: { key: string; label: string; anchor: string; marcas: { key: string; label: string; anchor: string; items: CatalogItem[] }[] }[];
+  familias: { key: string; label: string; anchor: string; marcas: { key: string; label: string; machine: string | null; anchor: string; items: CatalogItem[] }[] }[];
 };
 
 const slug = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 export const anchorOf = (...parts: string[]) => parts.map(slug).join('--');
 
 export async function catalogSections(db: D1Database, role: Role): Promise<{ sections: CatalogSection[]; total: number }> {
-  const [tree, s, rows, nuevos] = await Promise.all([
+  const [tree, s, rows, nuevos, brands] = await Promise.all([
     indexTree(db),
     settings(db),
     db.prepare('SELECT * FROM products WHERE active = 1 ORDER BY sku').all<Row>(),
     newArrivalSkus(db),
+    loadBrands(db),
   ]);
   const list = listFor(role, s);
   const bucket = new Map<string, CatalogItem[]>();
@@ -163,6 +180,7 @@ export async function catalogSections(db: D1Database, role: Role): Promise<{ sec
       sku: p.sku, pieza: p.pieza, compatibilidad: p.compatibilidad, medida: p.medida,
       grupo: p.grupo, familia: p.familia, marca: p.marca, images: JSON.parse(p.images || '[]'),
       price: pickPrice(list, p), isNew: nuevos.has(p.sku), firstSeen: p.first_seen_at,
+      ...altOf(brands, p),
     });
   }
   let total = 0;
@@ -177,7 +195,7 @@ export async function catalogSections(db: D1Database, role: Role): Promise<{ sec
         marcas: marcaKeys.map((m) => {
           const items = bucket.get(`${g.key}|${f.key}|${m}`) ?? [];
           total += items.length;
-          return { key: m, label: m ? prettyMarca(m) : '', anchor: anchorOf(g.key, f.key, m || 'otros'), items };
+          return { key: m, label: m ? marcaLabel(brands, m) : '', machine: m ? machineOf(brands, m) : null, anchor: anchorOf(g.key, f.key, m || 'otros'), items };
         }).filter((m) => m.items.length),
       };
     }).filter((f) => f.marcas.length),

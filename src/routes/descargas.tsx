@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { prettyFamilia } from '../lib/catalog';
+import { LEGAL_NOTICE, brandInfo, loadBrands } from '../lib/marcas';
 import { listFor, listName, pickPrice } from '../lib/prices';
 import type { Env, Role } from '../lib/types';
 import { buildXlsx, xlsxResponse, type Column } from '../lib/xlsx';
@@ -26,11 +27,12 @@ async function lastSync(db: D1Database) {
 descargas.get('/catalogo.xlsx', async (c) => {
   const role = c.get('role');
   const db = c.env.DB;
-  const [{ results }, list, sync] = await Promise.all([
-    db.prepare("SELECT sku, description, grupo, familia, price_list_1, price_list_2, price_list_4 FROM products WHERE active = 1 ORDER BY familia = '', familia, sku")
-      .all<{ sku: string; description: string; grupo: string; familia: string; price_list_1: number; price_list_2: number; price_list_4: number | null }>(),
+  const [{ results }, list, sync, brands] = await Promise.all([
+    db.prepare("SELECT sku, description, grupo, familia, marca, price_list_1, price_list_2, price_list_4 FROM products WHERE active = 1 ORDER BY familia = '', familia, sku")
+      .all<{ sku: string; description: string; grupo: string; familia: string; marca: string; price_list_1: number; price_list_2: number; price_list_4: number | null }>(),
     priceKey(db, role),
     lastSync(db),
+    loadBrands(db),
   ]);
   const withPrice = role !== 'guest';
   const columns: Column[] = [
@@ -38,17 +40,25 @@ descargas.get('/catalogo.xlsx', async (c) => {
     { header: 'Descripción', width: 60 },
     { header: 'Máquina', width: 24 },
     { header: 'Rubro', width: 16 },
+    // "Marca del repuesto" queda vacía mientras no haya un dato seguro de si es Konecta o RI
+    { header: 'Marca del repuesto', width: 18 },
+    { header: 'Apto para', width: 22 },
     ...(withPrice ? [{ header: `Precio ${listName(role)}`, width: 16, type: 'money' as const }] : []),
   ];
-  const rows = results.map((p) => [
-    p.sku, cleanDesc(p.description), p.familia ? prettyFamilia(p.familia) : '', pretty(p.grupo ?? ''),
-    ...(withPrice ? [pickPrice(list, p)] : []),
-  ]);
+  const rows = results.map((p) => {
+    const apto = brandInfo(brands, p).apto;
+    return [
+      p.sku, cleanDesc(p.description), p.familia ? prettyFamilia(p.familia) : '', pretty(p.grupo ?? ''),
+      '', apto ? `Máquinas ${apto}` : '',
+      ...(withPrice ? [pickPrice(list, p)] : []),
+    ];
+  });
   const data = buildXlsx([{
     name: 'Productos',
     title: [
       withPrice ? `Konecta Repuestos · Lista de precios ${listName(role)}` : 'Konecta Repuestos · Listado de productos',
       `Precios actualizados al ${sync} · ${results.length} productos${withPrice ? '' : ' · Ingresá en konecta.com.ar para descargarlo con precios'}`,
+      LEGAL_NOTICE,
     ],
     columns, rows,
   }]);
