@@ -1,0 +1,31 @@
+# Versión de PRUEBA: se publica al subir cambios a la rama "prueba".
+# Worker aparte (konecta-catalogo-prueba), con una copia de la base. No toca konecta.com.ar.
+name: Publicar versión de prueba
+
+on:
+  push:
+    branches: [prueba]
+  workflow_dispatch:
+
+concurrency:
+  group: prueba
+  cancel-in-progress: true
+
+jobs:
+  prueba:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Publicar prueba
+        env:
+          ADMIN_PASSWORD_HASH: ${{ secrets.ADMIN_PASSWORD_HASH }}
+        run: bash scripts/prueba.sh

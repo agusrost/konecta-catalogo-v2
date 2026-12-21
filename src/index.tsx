@@ -46,6 +46,19 @@ app.use('*', secureHeaders({
   },
 }));
 
+// Versión de prueba: no se indexa en buscadores y lleva un cartel fijo para no confundirla con el sitio real
+app.use('*', async (c, next) => {
+  await next();
+  if (c.env.PRUEBA !== '1') return;
+  c.res.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (!(c.res.headers.get('content-type') ?? '').includes('text/html')) return;
+  const html = await c.res.text();
+  const banner = '<div style="position:fixed;left:50%;bottom:12px;transform:translateX(-50%);z-index:9999;background:#FFD60A;color:#1D1D1F;'
+    + 'font:600 13px/1.3 -apple-system,Segoe UI,Arial,sans-serif;padding:8px 14px;border-radius:999px;box-shadow:0 4px 16px rgba(0,0,0,.2);pointer-events:none;text-align:center">'
+    + 'VERSIÓN DE PRUEBA · copia de los datos · no afecta a konecta.com.ar</div>';
+  c.res = new Response(html.replace('</body>', `${banner}</body>`), c.res);
+});
+
 // Sincronización disparada al publicar (token aleatorio que se renueva en cada deploy; sin token no hace nada)
 app.post('/interno/sincronizar', async (c) => {
   const t = c.req.header('x-sync-token') ?? '';

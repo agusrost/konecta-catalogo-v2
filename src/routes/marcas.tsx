@@ -15,7 +15,7 @@ async function codes(db: D1Database) {
     SELECT TRIM(p.marca) AS code, COUNT(*) AS n,
            SUM(CASE WHEN p.grupo = '01- REPUESTOS' THEN 1 ELSE 0 END) AS rep,
            GROUP_CONCAT(DISTINCT p.familia) AS grupos,
-           (SELECT GROUP_CONCAT(x, ' / ') FROM (SELECT sku || ' ' || REPLACE(description, ' | ', ' ') AS x FROM products q
+           (SELECT GROUP_CONCAT(x, ' / ') FROM (SELECT sku || ' ' || TRIM(REPLACE(REPLACE(description, '|', ' '), '  ', ' ')) AS x FROM products q
               WHERE TRIM(q.marca) = TRIM(p.marca) AND q.active = 1 ORDER BY q.sku LIMIT 3)) AS ejemplos,
            e.name, e.active
     FROM products p LEFT JOIN brand_equiv e ON e.code = TRIM(p.marca)

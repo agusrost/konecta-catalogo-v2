@@ -1,5 +1,6 @@
 export type Bindings = {
   SYNC_TOKEN?: string;
+  PRUEBA?: string;
   DB: D1Database;
   FILES: R2Bucket;
   ASSETS: Fetcher;

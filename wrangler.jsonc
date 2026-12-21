@@ -29,7 +29,27 @@
     "PRODUCTS_API_URL": "https://api2.maspedidos.com.ar/Konecta/productos",
     // Carpeta "Reportes Ventas" de Google Drive (de ahí sale el ranking de Más vendidos)
     "DRIVE_REPORTS_FOLDER": "1S_N8f_2TV28xdHHx4tX_RStYScioPBY1"
-  }
+  },
   // Secretos (NO van en este archivo):
   //   ADMIN_PASSWORD_HASH  -> wrangler secret put ADMIN_PASSWORD_HASH
+  // Versión de PRUEBA (rama "prueba"): otro Worker, sin dominio, sin reloj y con una COPIA de la base.
+  // Sirve para revisar cambios antes de publicarlos en konecta.com.ar. Nada de lo que se haga ahí toca el sitio real.
+  "env": {
+    "prueba": {
+      "name": "konecta-catalogo-prueba",
+      "routes": [],
+      "workers_dev": true,
+      "d1_databases": [
+        { "binding": "DB", "database_name": "konecta-catalogo-prueba", "database_id": "REEMPLAZAR_PRUEBA", "migrations_dir": "migrations" }
+      ],
+      "r2_buckets": [{ "binding": "FILES", "bucket_name": "konecta-catalogo-archivos" }],
+      "triggers": { "crons": [] },
+      "vars": {
+        "ADMIN_USER": "konecta",
+        "PRODUCTS_API_URL": "https://api2.maspedidos.com.ar/Konecta/productos",
+        "DRIVE_REPORTS_FOLDER": "1S_N8f_2TV28xdHHx4tX_RStYScioPBY1",
+        "PRUEBA": "1"
+      }
+    }
+  }
 }

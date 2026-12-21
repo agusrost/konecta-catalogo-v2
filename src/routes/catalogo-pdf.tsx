@@ -50,6 +50,7 @@ html,body{margin:0;background:#E5E5EA;font-family:-apple-system,BlinkMacSystemFo
 .card .nm{font-size:7.6pt;font-weight:700;line-height:1.2;height:2.4em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .card .cp{font-size:6.4pt;color:#6E6E73;line-height:1.2;height:2.4em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .card .pr{margin-top:auto;font-size:9pt;font-weight:800}
+.card .tx.has-ap .cp{height:1.2em;-webkit-line-clamp:1}
 .card .ap{font-size:6pt;line-height:1.2;color:#1D1D1F;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card .ap b{font-weight:700;border:.25mm solid #C7C7CC;border-radius:2mm;padding:0 1mm;margin-right:.8mm}
 .legal{font-size:8pt;color:#6E6E73;line-height:1.45;max-width:150mm;margin:10mm auto 0}
@@ -152,7 +153,7 @@ catalogoPdf.get('/', async (c) => {
         const bi = brandInfo(brands, r);
         const ap = bi.apto ? `<span class="ap">${bi.alternativo ? '<b>Alternativo</b>' : ''}Apto p/ máquinas ${esc(bi.apto)}</span>` : '';
         return `<div class="card"><div class="img">${img ? `<img src="${esc(img)}" alt="" loading="eager" decoding="async">` : '<span>Sin foto</span>'}</div>
-          <div class="tx"><span class="sku">${esc(r.sku)}</span><span class="nm">${esc(pieza)}</span>
+          <div class="tx${ap ? ' has-ap' : ''}"><span class="sku">${esc(r.sku)}</span><span class="nm">${esc(pieza)}</span>
           <span class="cp">${esc(rest.join(' · '))}</span>${ap}${price ? `<span class="pr">${money(price)}</span>` : ''}</div></div>`;
       }).join('');
       const n = s.firstPage + p;
