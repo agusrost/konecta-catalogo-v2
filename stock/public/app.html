@@ -2079,7 +2079,7 @@ function codeHist(c){
     const b = m.boxId ? boxById(m.boxId) : null;
     const ref = m.tipo === "importacion" ? `Importación${m.ref ? " · Ref. " + m.ref : ""}` : m.tipo === "individual" ? "Movimiento individual" : m.tipo === "restablecer" ? "Restablecido a origen" : boxLbl(b);
     for(const l of (m.lineas || [])) if(l.c === c)
-      out.push({t:m.fecha, u:m.usuario, tipo:m.tipo, ref, boxId:b && b.id, qty:qtx(l.cj, l.cu), txt: l.o && l.d ? `${locTxt(l.o)} → ${locTxt(l.d)}` : l.d ? `Ingreso → ${locTxt(l.d)}` : l.o ? `Sale de ${locTxt(l.o)}` : "", nota:[l.nota, m.tipo !== "recoleccion" ? m.nota : "", l.zeusPor ? `Zeus ✓ ${l.zeusPor}` : ""].filter(Boolean).join(" · ")});
+      out.push({t:m.fecha, u:m.usuario, tipo:m.tipo, ref, boxId:b && b.id, mov:!!(l.o || l.d), qty:qtx(l.cj, l.cu), txt: l.o && l.d ? `${locTxt(l.o)} → ${locTxt(l.d)}` : l.d ? `Ingreso → ${locTxt(l.d)}` : l.o ? `Sale de ${locTxt(l.o)}` : "", nota:[l.nota, m.tipo !== "recoleccion" ? m.nota : "", l.zeusPor ? `Zeus ✓ ${l.zeusPor}` : ""].filter(Boolean).join(" · ")});
   }
   for(const e of S.evs){
     if(!(e.codigos || []).includes(c)) continue;
@@ -2088,6 +2088,7 @@ function codeHist(c){
     else if(e.tipo === "box_creado") bs = S.boxes.filter(b => !b.tandaDe && (e.lista ? b.lista === e.lista : (b.creadoPor === e.usuario && Math.abs((b.creadoEn || 0) - e.fecha) < 10000)));
     bs = bs.filter(b => (b.lineas || []).some(l => l.c === c));
     const own = String(e.detalle || "").startsWith(c + ":") ? String(e.detalle).slice(c.length + 1).trim() : "";
+    if(e.tipo === "picking"){ out.push({t:e.fecha, u:e.usuario, tipo:"picking", ref:"", qty:"", txt:"Planta Baja (picking) · " + (e.detalle || ""), mov:true}); continue; }
     if(!bs.length){ const suelto = e.tipo === "chequeo" || e.tipo === "capacidad" || e.tipo === "comentario"; out.push({t:e.fecha, u:e.usuario, tipo:e.tipo, ref: e.dep && !suelto ? `Box ${depName(e.dep)}` : "", qty:"", txt: own || (suelto ? e.detalle || "" : "")}); continue; }
     for(const b of bs){
       const ls = (b.lineas || []).filter(l => l.c === c);
@@ -2121,6 +2122,9 @@ VIEWS["con-code"] = {live:true, render(){
     <span class="muted">·</span><span>Capacidad: ${pbCapHTML(c)}</span>${pbPctHTML(pbUnits(c), capPBOf(c) && capPBOf(c).cap)}<span class="sp"></span>
     ${pkEd ? `<span class="hint">Modificó ${esc(pkEd.por || "")} · ${fmtT(pkEd.en)}</span>` : ""}
     ${canEdit() ? `<button class="btn sm" data-act="pkEdit" data-c="${esc(c)}">${pbl.length ? "Editar ubicación" : "Agregar ubicación"}</button>` : ""}</div></div>
+  ${(() => { const u = codeHist(c).find(h => h.mov || h.tipo === "ajuste" || h.tipo === "reemplazo"); return u ? `<div class="panel" style="margin-bottom:12px;padding:10px 14px"><div class="row"><span class="eyebrow">Último movimiento</span>
+    <span class="chip neutral">${esc(TIPO[u.tipo] || u.tipo)}</span><b class="sm">${esc(u.txt || "")}</b>${u.qty ? `<span class="muted sm">· ${esc(u.qty)}</span>` : ""}<span class="sp"></span>
+    <span class="hint">${fmtD(u.t)} ${fmtH(u.t)} · ${esc(u.u || "")}</span></div></div>` : ""; })()}
   <div class="tot"><div class="gen"><span>Total general</span><b>${num(t.tot)}</b><span>unidades</span></div>
     ${deps.map(d => `<div><span class="muted">${esc(depName(d))}</span><b>${num(t.per[d] || 0)}</b><span class="muted">u.</span></div>`).join("")}</div>
   ${canEdit() ? `<div class="row" style="margin-top:12px"><span class="chip info">Modo edición · ${esc(S.user)}</span><span class="sp"></span><button class="btn" data-act="rowAdd">+ Agregar ubicación</button></div>` : ""}
