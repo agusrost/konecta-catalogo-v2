@@ -301,6 +301,8 @@ function serp(pas, lado, rack){
 }
 const isAdmin = () => S.user === "Valentin";
 const canEdit = () => isAdmin() || (!!S.user && PERM.includes(S.user));
+/* Picking Serpiente: todos los usuarios pueden modificar ubicaciones y pesos */
+const canEditPk = () => !!S.user && S.canWrite !== false;
 const isSD = r => r.cj == null || r.cu == null;
 const ACTIVE = ["preparado","en_curso","finalizado","controlado"];
 function lineIngs(l){
@@ -2121,7 +2123,7 @@ VIEWS["con-code"] = {live:true, render(){
     <span class="muted">·</span><span>Stock: <b>${pbUnits(c) == null ? "—" : num(pbUnits(c)) + " u."}</b>${pbUnits(c) != null ? ` <span class="muted">(${esc(pbComp(pbUnits(c), pbCu(c)))})</span>` : ""}</span>
     <span class="muted">·</span><span>Capacidad: ${pbCapHTML(c)}</span>${pbPctHTML(pbUnits(c), capPBOf(c) && capPBOf(c).cap)}<span class="sp"></span>
     ${pkEd ? `<span class="hint">Modificó ${esc(pkEd.por || "")} · ${fmtT(pkEd.en)}</span>` : ""}
-    ${canEdit() ? `<button class="btn sm" data-act="pkEdit" data-c="${esc(c)}">${pbl.length ? "Editar ubicación" : "Agregar ubicación"}</button>` : ""}</div></div>
+    ${canEditPk() ? `<button class="btn sm" data-act="pkEdit" data-c="${esc(c)}">${pbl.length ? "Editar ubicación" : "Agregar ubicación"}</button>` : ""}</div></div>
   ${(() => { const u = codeHist(c).find(h => h.mov || h.tipo === "ajuste" || h.tipo === "reemplazo"); return u ? `<div class="panel" style="margin-bottom:12px;padding:10px 14px"><div class="row"><span class="eyebrow">Último movimiento</span>
     <span class="chip neutral">${esc(TIPO[u.tipo] || u.tipo)}</span><b class="sm">${esc(u.txt || "")}</b>${u.qty ? `<span class="muted sm">· ${esc(u.qty)}</span>` : ""}<span class="sp"></span>
     <span class="hint">${fmtD(u.t)} ${fmtH(u.t)} · ${esc(u.u || "")}</span></div></div>` : ""; })()}
@@ -2365,7 +2367,7 @@ function sugFiltered(){
   return pkSugs().filter(s => sugHas(s, m) && (!q || s.x.c.toUpperCase().includes(q) || pkLocTxt(s.x).startsWith(q) || s.con.some(c => c.y.c.toUpperCase().includes(q))));
 }
 function sugRes(){
-  const all = pkSugs(); const list = sugFiltered(); const ed = canEdit(); const LIM = 700;
+  const all = pkSugs(); const list = sugFiltered(); const ed = canEditPk(); const LIM = 700;
   if(!all.length) return `<div class="empty"><b>Sin sugerencias</b>No hay códigos similares cerca en Picking Serpiente.</div>`;
   if(!list.length) return `<div class="empty"><b>Sin resultados</b>Ningún caso coincide con la búsqueda.</div>`;
   return `<div class="row" style="margin-bottom:10px"><span class="muted">${num(list.length)} código${list.length === 1 ? "" : "s"} para reubicar${list.length > LIM ? ` · se muestran los primeros ${LIM}` : ""}</span><span class="sp"></span><button class="btn" data-act="expSug">Exportar Excel</button></div>
@@ -2570,7 +2572,7 @@ VIEWS.pk = {render(){
   const fb = (k, l, n) => `<button data-act="pkF" data-f="${k}" aria-current="${f === k}">${l}${n != null ? `<span class="n">${num(n)}</span>` : ""}</button>`;
   return `<div class="section-head"><div><div class="eyebrow">Planta Baja</div><h2>Picking Serpiente</h2>${syncInfoHTML()}</div>
     <div class="row"><button class="btn" data-act="pkRefresh">Copiar a la planilla ahora</button>
-    <button class="btn" data-act="expPB">Exportar Excel</button>${canEdit() ? `<button class="btn primary" data-act="pkNew">+ Agregar código</button>` : ""}</div></div>
+    <button class="btn" data-act="expPB">Exportar Excel</button>${canEditPk() ? `<button class="btn primary" data-act="pkNew">+ Agregar código</button>` : ""}</div></div>
   <div class="tabs">${fb("", "Todos", all.length)}${fb("su", "Sin ubicación", nSU)}${fb("sp", "Sin peso", nSP)}</div>
   <div class="row" style="margin-bottom:12px"><input id="kq" type="text" placeholder="Buscar por código o ubicación (ej: 14-I)…" value="${esc(S.p.kq || "")}" autocapitalize="characters" spellcheck="false" style="max-width:360px">
     <span class="sp"></span><span class="hint">P = Pasillo · L = Lado · C = Columna · E = Estante</span></div>
@@ -2580,7 +2582,7 @@ after(){ const q = $("#kq"); if(q){ q.oninput = () => { S.p.kq = q.value; $("#re
 function pkRes(){
   const rows = pkFiltered();
   if(!rows.length) return `<div class="empty"><b>Sin resultados</b>Ningún código o ubicación coincide.</div>`;
-  const shown = rows; const ed = canEdit();
+  const shown = rows; const ed = canEditPk();
   return `<p class="hint" style="margin-bottom:8px">${num(rows.length)} fila${rows.length === 1 ? "" : "s"} en orden de serpiente. ${PBST && PBST.en ? `Stock de Planta Baja según maspedidos: ${fmtT(PBST.en)}.` : "Todavía no se trajo el stock de Planta Baja de maspedidos."}</p>
   <div class="table-wrap pkwrap"><table class="pkt"><thead><tr><th>Código</th><th class="n">Stock PB (u.)</th><th>Descripción</th><th>P</th><th>L</th><th>C</th><th>E</th><th>Ubicación</th><th class="n">PESO (Gr.)</th><th>Modificado</th>${ed ? "<th></th>" : ""}</tr></thead><tbody>
   ${shown.map(x => `<tr class="${x.pas ? "" : "sdrow"}"><td class="code"><a href="#" data-act="go" data-v="con-code" data-p='${esc(JSON.stringify({code:x.c, from:"pk", kq:S.p.kq || "", f:S.p.f || ""}))}'>${esc(x.c)}</a>${x.n > 1 ? ` <span class="chip neutral" title="Está en ${x.n} ubicaciones">×${x.n}</span>` : ""}</td>
@@ -3070,7 +3072,7 @@ const ACT = {
     rowFormWire(true);
   },
   pkEdit(t){
-    if(!canEdit()) return toast("Solo Valentin o usuarios con permiso pueden editar el picking");
+    if(!canEditPk()) return toast("Elegí tu usuario para editar el picking");
     const k = pkKey(t && t.dataset && t.dataset.c ? t.dataset.c : S.p.code); if(!k) return;
     const c = stock().codeIdx.get(k) || pkName(k);
     const cur = pbOf(k); const peso0 = pesoOf(k); S._pkForce = null; S._pkSig = null;
@@ -3081,7 +3083,7 @@ const ACT = {
       <div id="pk-warn" hidden style="margin-top:10px"></div><div id="pk-err" class="errors" hidden></div>`,
       actions:[{label:"Cancelar"}, {label:"Guardar", primary:true, onClick: async () => {
         if(!guard()) return false;
-        if(!canEdit()){ toast("Ya no tenés permiso para editar"); return; }
+        if(!canEditPk()){ toast("Elegí tu usuario para editar el picking"); return; }
         const locs = [...document.querySelectorAll("#pk-list .pk")].map(el => { const g = f => up(el.querySelector(`[data-pk="${f}"]`).value); return [g("pas"), g("lado"), g("rack"), g("est")]; })
           .filter(x => x.some(v => v));
         if(locs.some(x => x.some(v => !v))){ $("#pk-err").textContent = "Completá P, L, C y E en cada ubicación (o quitala)."; $("#pk-err").hidden = false; return false; }
@@ -3112,7 +3114,7 @@ const ACT = {
       }}]});
   },
   pkNew(){
-    if(!canEdit()) return;
+    if(!canEditPk()) return;
     modal({title:"Agregar código al picking", html:`<label class="f">Código<input id="pn-c" type="text" autocapitalize="characters" spellcheck="false"></label><div id="pn-err" class="errors" hidden></div>`,
       actions:[{label:"Cancelar"}, {label:"Continuar", primary:true, onClick: () => {
         const k = pkKey($("#pn-c").value);
