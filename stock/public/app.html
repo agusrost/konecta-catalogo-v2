@@ -1036,6 +1036,8 @@ VIEWS["rec-new"] = {render(){
       <textarea id="ped" class="code" spellcheck="false" placeholder="15100,500&#10;K16016,250&#10;16018,100&#10;K38,20">${esc(S.p.txt || "")}</textarea></label>
     <p class="hint">Una línea por código: código y cantidad separados por espacio, tab o coma (<code>15100 500</code>, <code>15100,500</code>). Podés pegar dos columnas copiadas de Excel. Si un código se repite, se suman las cantidades. Lo que cargues queda guardado en este dispositivo hasta que crees los boxes.</p>
     ${(S.p.txt || "").trim() ? `<div class="row"><button class="btn sm" data-act="clearDraft">Borrar todo</button></div>` : ""}
+    <label class="f">¿A qué depósito va la mercadería?<select id="destDep" style="max-width:320px">${[["PB","Planta Baja (picking)"], ...depOrder().filter(d => d).map(d => [d, depName(d)])].map(([v,l]) => `<option value="${esc(v)}" ${(S.p.dest || "PB") === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <p class="hint" style="margin-top:-6px">Si va a Planta Baja, al preparar el recorrido se compara con la capacidad de cada lugar de picking.</p>
     <label class="f">Referencia (opcional)<input id="ref" type="text" placeholder="Ej: pedido 10452, cliente…" value="${esc(S.p.ref || "")}"></label>
     <label class="f">📝 Notas para quien recolecta (opcional)<textarea id="notaG" rows="2" placeholder="Ej: urgente para el camión de las 15 h, empezar por Portela…">${esc(S.p.nota || "")}</textarea></label>
     <div id="ped-err" class="errors" hidden></div>
@@ -1044,6 +1046,7 @@ VIEWS["rec-new"] = {render(){
 }, after(){
   const ped = $("#ped"), ref = $("#ref"), nt = $("#notaG");
   const sv = () => { S.p.txt = ped.value; S.p.ref = ref.value; S.p.nota = nt.value; saveRecDraft(ped.value, ref.value, nt.value); };
+  const dd = $("#destDep"); if(dd) dd.onchange = () => { S.p.dest = dd.value; };
   ped.oninput = sv; ref.oninput = sv; nt.oninput = sv;
   ped.focus(); ped.setSelectionRange(ped.value.length, ped.value.length);
 }};
@@ -1052,7 +1055,7 @@ VIEWS["rec-plan"] = {render(){
   const P = S.plan; if(!P) return VIEWS["rec-new"].render();
   const sts = P.status;
   const falt = sts.filter(s => s.est === "falta"), noc = sts.filter(s => s.est === "nocierra");
-  return `${back("rec-new","Editar códigos", {txt:P.txt, ref:P.ref, nota:P.nota})}
+  return `${back("rec-new","Editar códigos", {txt:P.txt, ref:P.ref, nota:P.nota, dest:P.dest})}
   ${P.nota ? `<div class="banner warn">📝 ${esc(P.nota)}</div>` : ""}
   <div class="section-head"><div><div class="eyebrow">Recorrido propuesto</div><h2>${P.boxes.length} viaje${P.boxes.length === 1 ? "" : "s"} · ${sts.length} código${sts.length === 1 ? "" : "s"}</h2></div></div>
   ${falt.length ? `<div class="banner err"><b>Stock insuficiente:</b> ${falt.map(s => `${esc(s.c)} (faltan ${num(s.falta)} de ${num(s.q)} u.${s.sd ? ", hay ubicaciones S/D para verificar" : ""})`).join(" · ")}</div>` : ""}
@@ -1130,6 +1133,42 @@ function tripHTML(b, i){
 }
 
 function planLines(P){ return P.boxes.flatMap(b => b.lineas); }
+/* capacidad del lugar de picking: la cargada a mano, o una caja en los pasillos de reposición */
+function capPickingOf(c){
+  const e = capPBOf(c); if(e && e.cap > 0) return e.cap;
+  const l = pbList().find(x => pkKey(x.c) === pkKey(c));
+  return l && REPO_PAS.has(String(l.pas ?? "").trim()) ? repoCap(c) : null;
+}
+function recCapCheck(P){
+  const by = new Map();
+  for(const l of planLines(P)){ if(l.sd) continue; const k = pkKey(l.c); if(!by.has(k)) by.set(k, {c:l.c, ls:[]}); by.get(k).ls.push(l); }
+  const exceso = [], falta = [];
+  for(const {c, ls} of by.values()){
+    const cap = capPickingOf(c); if(!cap) continue;
+    const hay = Math.max(0, pbUnits(c) || 0) + pbEnCamino(c) + repoEnCamino(c);
+    const free = cap - hay;
+    const plan = ls.reduce((a,l) => a + (l.cj + (l.extra || 0)) * l.cu, 0);
+    if(plan > free) exceso.push({c, cap, hay, free, plan});
+    else { const cu = Math.min(...ls.map(l => l.cu)); const n = Math.floor((free - plan) / cu); if(n >= 1) falta.push({c, cap, hay, free, plan, cu, n}); }
+  }
+  return {exceso, falta};
+}
+/* saca cajas (empezando por las últimas líneas) hasta que lo pedido entre en el lugar libre */
+function recCapTrim(P, exceso){
+  const ks = new Map(exceso.map(x => [pkKey(x.c), Math.max(0, x.free)]));
+  let lines = planLines(P).map(l => ({...l}));
+  for(const [k, free] of ks){
+    let plan = lines.filter(l => !l.sd && pkKey(l.c) === k).reduce((a,l) => a + (l.cj + (l.extra || 0)) * l.cu, 0);
+    for(const l of [...lines].reverse()){
+      if(l.sd || pkKey(l.c) !== k) continue;
+      while(plan > free && (l.extra || 0) > 0){ l.extra--; plan -= l.cu; }
+      while(plan > free && l.cj > 0){ l.cj--; plan -= l.cu; }
+      l.aviso = `Ajustado a la capacidad de picking: entran ${num(free)} u.` + (l.cj ? "" : " (sin cajas de esta ubicación)");
+    }
+  }
+  lines = lines.filter(l => l.sd || l.cj > 0 || (l.extra || 0) > 0);
+  planRegroup(P, lines);
+}
 function planRegroup(P, lines){
   const byDep = new Map();
   for(const l of lines){ if(!byDep.has(l.dep)) byDep.set(l.dep, []); byDep.get(l.dep).push(l); }
@@ -1639,7 +1678,8 @@ function asigDest(x){
   if(!S.asig[x.key]){
     const p = pbOf(x.l.c)[0];
     const sd = x.l.sugDest;
-    S.asig[x.key] = {sel:false, zeus:false, dest: sd ? {dep:"K", ...Object.fromEntries(CAPF.map(f => [f, sd[f] || ""]))} : {dep:"PB", ubi:"", pas:"", lado:"", rack:"", est:""}, pre: !!p};
+    const dd = x.b && x.b.destino && x.b.destino !== "PB" ? x.b.destino : "PB";
+    S.asig[x.key] = {sel:false, zeus:false, dest: sd ? {dep:"K", ...Object.fromEntries(CAPF.map(f => [f, sd[f] || ""]))} : {dep:dd, ubi:"", pas:"", lado:"", rack:"", est:""}, pre: !!p && dd === "PB"};
   }
   return S.asig[x.key];
 }
@@ -3141,9 +3181,21 @@ const ACT = {
     const {items, errs} = parsePedido(txt);
     const eb = $("#ped-err");
     if(errs.length){ eb.innerHTML = `<b>Revisá estas líneas</b><ul>${errs.map(e => `<li>${esc(e)}</li>`).join("")}</ul>`; eb.hidden = false; return; }
+    const dest = ($("#destDep") && $("#destDep").value) || "PB"; S.p.dest = dest;
     const P = planificar(items);
-    S.plan = {...P, items, txt, ref, nota};
-    go("rec-plan");
+    S.plan = {...P, items, txt, ref, nota, dest};
+    if(dest !== "PB") return go("rec-plan");
+    const R = recCapCheck(S.plan);
+    if(!R.exceso.length && !R.falta.length) return go("rec-plan");
+    const filaEx = x => `<li><b>${esc(x.c)}</b> · pedido ${num(x.plan)} u. · en picking entran <b>${num(Math.max(0, x.free))}</b> u. más (capacidad ${num(x.cap)} u., hay ${num(x.hay)} u.) → sobran <b>${num(x.plan - Math.max(0, x.free))}</b> u.</li>`;
+    const filaFa = x => `<li><b>${esc(x.c)}</b> · con <b>${x.n} caja${x.n === 1 ? "" : "s"} más</b> de ${num(x.cu)} u. llenás la capacidad (${num(x.cap)} u.; hay ${num(x.hay)} u. + ${num(x.plan)} u. pedidas)</li>`;
+    const html = (R.exceso.length ? `<p><b>Se pide más de lo que entra en picking:</b></p><ul style="margin:0 0 10px 18px">${R.exceso.map(filaEx).join("")}</ul>` : "")
+      + (R.falta.length ? `<p><b>Con más cajas completás el lugar:</b></p><ul style="margin:0 0 10px 18px">${R.falta.map(filaFa).join("")}</ul>` : "");
+    const ok = () => go("rec-plan");
+    modal({tone: R.exceso.length ? "warn" : undefined, title:"Capacidad en Planta Baja (picking)", html,
+      actions: R.exceso.length
+        ? [{label:"Traer de todos modos", onClick: ok}, {label:"Quitar excedente de cajas", primary:true, onClick: () => { recCapTrim(S.plan, R.exceso); ok(); }}]
+        : [{label:"Volver a editar"}, {label:"Continuar", primary:true, onClick: ok}]});
   },
   planEdit(t){
     const P = S.plan; if(!P) return;
@@ -3198,7 +3250,7 @@ const ACT = {
     const faltantes = P.status.filter(s => s.est === "falta").map(s => ({c:s.c, falta:s.falta}));
     try{
       for(const b of P.boxes){
-        await S.db.collection("recolecciones").add({lista, ref:P.ref, dep:b.dep, estado:"preparado", creadoPor:S.user, creadoEn:Date.now(), lineas:b.lineas, faltantes, pedido:P.items, ...(P.nota ? {notaGeneral:P.nota, notaPor:S.user, notaEn:Date.now()} : {})});
+        await S.db.collection("recolecciones").add({lista, ref:P.ref, dep:b.dep, estado:"preparado", creadoPor:S.user, creadoEn:Date.now(), lineas:b.lineas, faltantes, pedido:P.items, destino:P.dest || "PB", ...(P.nota ? {notaGeneral:P.nota, notaPor:S.user, notaEn:Date.now()} : {})});
       }
       addEv("box_creado", {lista, codigos:P.items.map(i => i.c), detalle:`${P.boxes.length} box(es): ${P.boxes.map(b => depName(b.dep)).join(", ")}${P.ref ? " · Ref. " + P.ref : ""}${P.nota ? " · Nota: " + P.nota : ""}`, dep:P.boxes[0] && P.boxes[0].dep});
       S.plan = null; saveRecDraft("", "", "");
