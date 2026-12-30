@@ -1,0 +1,9 @@
+name: Probar endpoints picking
+on: workflow_dispatch
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for u in https://konecta-mercado-libre.replit.app/api/picking/codigo/17022 https://konecta-mercado-libre.replit.app/api/health; do
+            curl -sS -m 40 -o r.out -w "$u -> HTTP %{http_code}\n" "$u" || true; head -c 300 r.out | tr -c '[:print:]\n' '?'; echo; done
