@@ -18,8 +18,8 @@ export async function guardarFisicoCfg(env, f) {
   const url = normUrl;
   if (f.urlPed != null) st.push(setMeta(env, "pk_url_ped", url(f.urlPed)));
   if (f.urlMl != null && url(f.urlMl)) st.push(setMeta(env, "pk_url_ml", url(f.urlMl)));
-  if (f.tokPed && String(f.tokPed).trim()) st.push(setMeta(env, "pk_tok_ped", String(f.tokPed).trim()));
-  if (f.tokMl && String(f.tokMl).trim()) st.push(setMeta(env, "pk_tok_ml", String(f.tokMl).trim()));
+  if (f.tokPed && String(f.tokPed).trim()) st.push(setMeta(env, "pk_tok_ped", limpiarClave(f.tokPed)));
+  if (f.tokMl && String(f.tokMl).trim()) st.push(setMeta(env, "pk_tok_ml", limpiarClave(f.tokMl)));
   if (st.length) await env.DB.batch(st);
 }
 
@@ -31,6 +31,9 @@ export function normUrl(v) {
   try { const x = new URL(u); return x.origin + x.pathname.replace(/\/api(\/.*)?$/i, "").replace(/\/+$/, ""); } catch { return u.replace(/\/+$/, ""); }
 }
 
+const motivo = (data, txt) => { const m = data && (data.error || data.message || data.detail); const t = m ? String(m) : String(txt || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(); return t ? `: ${t.slice(0, 120)}` : ""; };
+const limpiarClave = v => String(v || "").trim().replace(/^(bearer\s+)/i, "").replace(/^["'`]+|["'`]+$/g, "").trim();
+
 async function consultar(base, token, codigo, nombre) {
   const en = Date.now();
   if (!base) return { ok: false, en, error: `Falta la dirección del ${nombre} en Configuración` };
@@ -39,10 +42,10 @@ async function consultar(base, token, codigo, nombre) {
   let destino; try { destino = new URL(`${base}/api/picking/codigo/${encodeURIComponent(codigo)}`); } catch { return { ok: false, en, error: `La dirección del ${nombre} no es válida: ${base}` }; }
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await fetch(destino, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: ctrl.signal });
+    const r = await fetch(destino, { headers: { authorization: `Bearer ${limpiarClave(token)}`, accept: "application/json" }, signal: ctrl.signal });
     const txt = await r.text();
     let data; try { data = JSON.parse(txt); } catch { data = null; }
-    if (r.status === 401 || r.status === 403) return { ok: false, en, error: `El ${nombre} rechazó la clave (${r.status})` };
+    if (r.status === 401 || r.status === 403) return { ok: false, en, error: `El ${nombre} rechazó la clave (${r.status})${motivo(data, txt)}` };
     if (!r.ok) return { ok: false, en, error: `El ${nombre} respondió ${r.status}${data && data.error ? `: ${data.error}` : ""}` };
     if (!data || typeof data !== "object") return { ok: false, en, error: `El ${nombre} no devolvió datos válidos` };
     return { ok: true, en, data };

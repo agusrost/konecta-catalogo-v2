@@ -2183,8 +2183,7 @@ function fisCardHTML(c){
   const lnk = (s, txt) => `<a href="#" data-act="fisDet" data-s="${s}" data-c="${esc(c)}">${txt}</a>`;
   const dsg = `Zeus ${z == null ? "—" : num(z)} + ${lnk("ped", `Bandeja ${band == null ? "—" : num(band)}`)} + ${lnk("ml", `ML facturado sin retirar ${mlF == null ? "—" : num(mlF)}`)} − ${lnk("ml", `ML retirado sin facturar ${mlR == null ? "—" : num(mlR)}`)}`;
   const hrs = `Zeus ${PBST && PBST.en ? fmtT(PBST.en) : "—"} · Bandeja ${ped && ped.en ? fmtH(ped.en) : "—"} · ML ${ml && ml.en ? fmtH(ml.en) : "—"}${st.loading ? " · actualizando…" : ""}`;
-  const sr = ml && ml.ok ? fisSinRel(ml.data) : 0;
-  const aviso = sr ? `<span class="dsg" style="color:var(--warn)">Hay ${num(sr)} venta${sr === 1 ? "" : "s"} de ML sin equivalencia que pueden afectar el cálculo</span>` : "";
+  const aviso = "";  /* ventas de ML sin equivalencia: no se muestran (no se asocian a ningún código) */
   if(fallas.length) return `<div class="fis">${head}<b style="font-size:18px;color:var(--warn)">Dato incompleto</b><span class="dsg">${dsg}</span>${fallas.map(f => `<span class="dsg" style="color:var(--err)">${esc(f)}</span>`).join("")}${aviso}<span class="hrs">${hrs}</span></div>`;
   const tot = z + band + mlF - mlR;
   return `<div class="fis ${tot < 0 ? "neg" : ""}">${head}<b>${num(tot)}</b>${tot < 0 ? `<span class="dsg" style="color:var(--err);font-weight:700">Revisar: el cálculo da negativo</span>` : ""}<span class="dsg">${dsg}</span>${aviso}<span class="hrs">${hrs}</span></div>`;
