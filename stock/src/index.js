@@ -4,6 +4,7 @@
 
 import { actualizarVentas } from "./ventas.js";
 import { actualizarPB, pbSiCorresponde } from "./pbstock.js";
+import { fisico, fisicoCfg, guardarFisicoCfg } from "./fisico.js";
 import { listaParaProgramas, sincronizar, traerDePlanilla, config as planillaCfg, fecha } from "./planilla.js";
 
 const COOKIE = "sk_sess";
@@ -177,6 +178,7 @@ const escH = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": 
 async function configPage(env, origin, aviso = "") {
   const cfg = await planillaCfg(env);
   const key = await apiKey(env);
+  const fc = await fisicoCfg(env);
   const st = await env.DB.prepare("SELECT d FROM docs WHERE c = 'config' AND id = 'sync'").first();
   const s = st ? JSON.parse(st.d) : null;
   const estado = !s ? "Todavía no se copió nada." : s.error ? `<span style="color:var(--err)">Error (${fecha(s.en)}): ${escH(s.error)}</span>` : `Última copia: ${fecha(s.en)} · ${s.filas ?? 0} fila(s) · ${escH(s.nota || "")}`;
@@ -190,6 +192,14 @@ ${aviso ? `<p style="background:#fff7d6;padding:10px;border-radius:8px">${aviso}
 <label>Cuenta automática (compartirle la planilla como Editor)</label><input readonly value="${escH(cfg.sa || "falta configurar")}" onclick="this.select()">
 <label>Lista de ubicaciones para otros programas</label><input readonly value="${escH(origin)}/api/ubicaciones" onclick="this.select()">
 <label>Clave de esa lista</label><input readonly value="${escH(key)}" onclick="this.select()">
+<label>Unidades físicas en picking</label>
+<div class="hint">Bandeja (sistema de pedidos) y ML (programa de Mercado Libre). Las claves se guardan acá y no se muestran nunca.</div>
+<form method="post" action="/config/picking">
+<label for="pu">Dirección del sistema de pedidos</label><input id="pu" name="urlPed" placeholder="https://…replit.app" value="${escH(fc.urlPed)}">
+<label for="pt">Clave del sistema de pedidos (PICKING_TOKEN_PEDIDOS)</label><input id="pt" name="tokPed" type="password" autocomplete="off" placeholder="${fc.tokPed ? "Cargada ✓ (dejalo vacío para no cambiarla)" : "Pegala acá"}">
+<label for="mu">Dirección del programa de Mercado Libre</label><input id="mu" name="urlMl" value="${escH(fc.urlMl)}">
+<label for="mt">Clave del programa de Mercado Libre (PICKING_TOKEN_ML)</label><input id="mt" name="tokMl" type="password" autocomplete="off" placeholder="${fc.tokMl ? "Cargada ✓ (dejalo vacío para no cambiarla)" : "Pegala acá"}">
+<button>Guardar</button></form>
 <label>Ranking de ventas</label><div class="hint">Se renueva solo los lunes desde las 09:43 con los 4 últimos reportes semanales de Zeus (carpeta "Reportes Ventas" de Drive).</div>
 <form method="post" action="/config/ventas"><button style="background:#fff;color:#14181d;border:1px solid #dde1e6">Actualizar ranking de ventas ahora</button></form>
 <form method="post" action="/config/traer" onsubmit="return prompt('Esto reemplaza todas las ubicaciones y pesos de picking de la app por los de la planilla. Escribí TRAER para confirmar') === 'TRAER'"><button style="background:#fff;color:#14181d;border:1px solid #dde1e6">Traer ubicaciones desde la planilla</button></form>
@@ -239,6 +249,12 @@ export default {
       }
       if (p === "/api/pbstock/actualizar" && req.method === "POST") return json(await actualizarPB(env, "a mano"));
       if (p === "/api/planilla/sincronizar" && req.method === "POST") return json(await sincronizar(env, "pedido desde la app"));
+      if (p === "/config/picking" && req.method === "POST") {
+        const f = await req.formData();
+        await guardarFisicoCfg(env, { urlPed: f.get("urlPed"), urlMl: f.get("urlMl"), tokPed: f.get("tokPed"), tokMl: f.get("tokMl") });
+        return configPage(env, url.origin, "Guardado: unidades físicas en picking.");
+      }
+      if (p.startsWith("/api/fisico/") && req.method === "GET") return json(await fisico(env, decodeURIComponent(p.slice(12))));
       if (p === "/config/ventas" && req.method === "POST") {
         const r = await actualizarVentas(env, true);
         return configPage(env, url.origin, r.error ? "Error: " + escH(r.error) : `Ranking actualizado: ${r.desde} a ${r.hasta}, ${r.codigos} códigos con ventas.`);
