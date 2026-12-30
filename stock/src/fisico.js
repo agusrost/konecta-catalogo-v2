@@ -15,7 +15,7 @@ export async function fisicoCfg(env) {
 }
 export async function guardarFisicoCfg(env, f) {
   const st = [];
-  const url = v => String(v || "").trim().replace(/\/+$/, "");
+  const url = normUrl;
   if (f.urlPed != null) st.push(setMeta(env, "pk_url_ped", url(f.urlPed)));
   if (f.urlMl != null && url(f.urlMl)) st.push(setMeta(env, "pk_url_ml", url(f.urlMl)));
   if (f.tokPed && String(f.tokPed).trim()) st.push(setMeta(env, "pk_tok_ped", String(f.tokPed).trim()));
@@ -23,13 +23,23 @@ export async function guardarFisicoCfg(env, f) {
   if (st.length) await env.DB.batch(st);
 }
 
+// Acepta lo que se pegue: sin https://, con la ruta completa de la API o con barra al final.
+export function normUrl(v) {
+  let u = String(v || "").trim();
+  if (!u) return "";
+  if (!/^https?:\/\//i.test(u)) u = "https://" + u.replace(/^\/+/, "");
+  try { const x = new URL(u); return x.origin + x.pathname.replace(/\/api(\/.*)?$/i, "").replace(/\/+$/, ""); } catch { return u.replace(/\/+$/, ""); }
+}
+
 async function consultar(base, token, codigo, nombre) {
   const en = Date.now();
   if (!base) return { ok: false, en, error: `Falta la dirección del ${nombre} en Configuración` };
   if (!token) return { ok: false, en, error: `Falta la clave del ${nombre} en Configuración` };
+  base = normUrl(base);
+  let destino; try { destino = new URL(`${base}/api/picking/codigo/${encodeURIComponent(codigo)}`); } catch { return { ok: false, en, error: `La dirección del ${nombre} no es válida: ${base}` }; }
   const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const r = await fetch(`${base}/api/picking/codigo/${encodeURIComponent(codigo)}`, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: ctrl.signal });
+    const r = await fetch(destino, { headers: { authorization: `Bearer ${token}`, accept: "application/json" }, signal: ctrl.signal });
     const txt = await r.text();
     let data; try { data = JSON.parse(txt); } catch { data = null; }
     if (r.status === 401 || r.status === 403) return { ok: false, en, error: `El ${nombre} rechazó la clave (${r.status})` };
@@ -37,7 +47,7 @@ async function consultar(base, token, codigo, nombre) {
     if (!data || typeof data !== "object") return { ok: false, en, error: `El ${nombre} no devolvió datos válidos` };
     return { ok: true, en, data };
   } catch (e) {
-    return { ok: false, en, error: e && e.name === "AbortError" ? `El ${nombre} no respondió en 20 segundos` : `No se pudo conectar con el ${nombre}` };
+    return { ok: false, en, error: e && e.name === "AbortError" ? `El ${nombre} no respondió en 20 segundos` : `No se pudo conectar con el ${nombre} (${destino.host}): ${(e && e.message) || "error desconocido"}` };
   } finally { clearTimeout(t); }
 }
 
