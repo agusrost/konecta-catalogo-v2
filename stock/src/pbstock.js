@@ -1,6 +1,6 @@
 // Stock de Planta Baja (picking) "en vivo": lo informa maspedidos (Zeus) en su lista de productos.
 // Formato: un producto por renglón separado por <br>, campos separados por " - ":
-// CÓDIGO - descripción - ... - <stock Planta Baja> - <url de la foto>. Tomamos el anteúltimo campo.
+// CÓDIGO - descripción - ... - <x> - <y> - <url de la foto>. Stock Planta Baja = x + y.
 export const PB_URL = "https://api2.maspedidos.com.ar/Konecta/productos";
 
 export function leerMaspedidos(texto) {
@@ -9,8 +9,10 @@ export function leerMaspedidos(texto) {
     const f = rec.split(" - ");
     if (f.length < 4) continue;
     const code = f[0].trim().toUpperCase();
-    const v = Number(String(f[f.length - 2]).trim());
-    if (!code || !Number.isFinite(v)) continue;
+    // Stock de Planta Baja = suma de los dos últimos números antes de la foto (coincide con "PLANTA BAJA - ALMAC." de Zeus)
+    const a = Number(String(f[f.length - 3]).trim()), b = Number(String(f[f.length - 2]).trim());
+    if (!code || !Number.isFinite(a) || !Number.isFinite(b)) continue;
+    const v = a + b;
     items[code] = v;
   }
   return items;
